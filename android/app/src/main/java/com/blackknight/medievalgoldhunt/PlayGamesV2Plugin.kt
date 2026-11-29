@@ -12,6 +12,7 @@ import com.getcapacitor.annotation.CapacitorPlugin
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import com.google.android.gms.games.GamesClientStatusCodes
 import com.google.android.gms.games.PlayGames
 import com.google.android.gms.games.achievement.Achievement
@@ -439,11 +440,10 @@ class PlayGamesV2Plugin : Plugin() {
     private fun mapApiErrorCode(e: Exception): String {
         if (e is ApiException) {
             return when (e.statusCode) {
+                CommonStatusCodes.NETWORK_ERROR,
                 GamesClientStatusCodes.NETWORK_ERROR_OPERATION_FAILED,
-                GamesClientStatusCodes.NETWORK_ERROR_NO_DATA,
-                GamesClientStatusCodes.NETWORK_ERROR_STALE_DATA -> "OFFLINE"
-                GamesClientStatusCodes.SIGN_IN_REQUIRED,
-                GamesClientStatusCodes.AUTH_ERROR_API_ACCESS_DENIED -> "NOT_SIGNED_IN"
+                GamesClientStatusCodes.NETWORK_ERROR_NO_DATA -> "OFFLINE"
+                GamesClientStatusCodes.SIGN_IN_REQUIRED -> "NOT_SIGNED_IN"
                 GamesClientStatusCodes.ACHIEVEMENT_UNLOCKED -> "ALREADY_UNLOCKED"
                 else -> "SERVER_ERROR_${e.statusCode}"
             }
