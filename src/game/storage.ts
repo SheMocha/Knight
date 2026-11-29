@@ -1,5 +1,5 @@
-import { createInitialUpgrades } from './shop';
-import { PlayerUpgrades, SaveData, WeaponId } from './types';
+import { createInitialUpgrades, MAX_CHARM_STOCK } from './shop';
+import { CharmId, PlayerUpgrades, SaveData, WeaponId } from './types';
 import { TOTAL_LEVELS } from './worlds';
 
 const STORAGE_KEY = 'black_knight_get_medieval_save_v4';
@@ -25,9 +25,12 @@ function sanitizeUpgrades(raw: unknown): PlayerUpgrades {
   return {
     ownedWeapons: owned,
     equippedWeapon: equipped,
-    luckyAmulet: Math.max(0, Math.min(3, Math.floor(Number(obj.luckyAmulet) || 0))),
-    armorOil: Math.max(0, Math.min(3, Math.floor(Number(obj.armorOil) || 0))),
-    strengthTonic: Math.max(0, Math.min(3, Math.floor(Number(obj.strengthTonic) || 0))),
+    luckyAmulet: Math.max(0, Math.min(MAX_CHARM_STOCK, Math.floor(Number(obj.luckyAmulet) || 0))),
+    armorOil: Math.max(0, Math.min(MAX_CHARM_STOCK, Math.floor(Number(obj.armorOil) || 0))),
+    strengthTonic: Math.max(
+      0,
+      Math.min(MAX_CHARM_STOCK, Math.floor(Number(obj.strengthTonic) || 0)),
+    ),
   };
 }
 
@@ -258,6 +261,78 @@ export function creditPermanentRewardedAdGold(
   };
   persistSaveData(next);
   return { next, credited: safeGold, duplicateBlocked: false };
+}
+
+/**
+ * TÜKETİLEBİLİR İKSİR / TILSIM SATIN ALMA (STOKLU ENVANTER)
+ * - Oyuncunun kalıcı bakiyesi yeterliyse ve stok üst sınırında değilse 1 adet ekler.
+ * - Değişikliği anında `localStorage` içine kalıcı olarak yazar.
+ */
+export function purchaseConsumableCharm(
+  current: SaveData,
+  charmId: CharmId,
+  unitCost: number,
+): { next: SaveData; purchased: boolean } {
+  const safeCost = Math.max(0, Math.floor(unitCost));
+  const currentStock = Math.max(0, Math.floor(current.upgrades[charmId] || 0));
+  if (current.walletGold < safeCost || currentStock >= MAX_CHARM_STOCK) {
+    return { next: current, purchased: false };
+  }
+
+  const nextUpgrades: PlayerUpgrades = {
+    ...current.upgrades,
+    ownedWeapons: [...current.upgrades.ownedWeapons],
+    [charmId]: currentStock + 1,
+  };
+  const next: SaveData = {
+    ...current,
+    walletGold: current.walletGold - safeCost,
+    upgrades: nextUpgrades,
+  };
+  persistSaveData(next);
+  return { next, purchased: true };
+}
+
+/**
+ * BÖLÜM BAŞLANGICINDA SEÇİLİ EŞYALARI TÜKETME (İADE YOK / GAME OVER YANMA KURALI)
+ * - Her eşya türünden bir bölümde en fazla 1 adet kuşanılabilir (tekilleştirilir).
+ * - Seçili her eşyanın envanter stoğundan 1 adet düşülür ve anında kalıcı olarak kaydedilir.
+ * - Bölüm kazanılsa da, kaybedilse de (Game Over / süre bitimi / yasaklı NPC) veya yarıda
+ *   çıkılsa da tüketilen eşyalar ASLA iade edilmez.
+ */
+export function consumeLoadoutForLevelStart(
+  current: SaveData,
+  selected: readonly CharmId[],
+): { next: SaveData; consumed: CharmId[] } {
+  if (!selected || selected.length === 0) {
+    return { next: current, consumed: [] };
+  }
+
+  const uniqueSelected = Array.from(new Set<CharmId>(selected));
+  const nextUpgrades: PlayerUpgrades = {
+    ...current.upgrades,
+    ownedWeapons: [...current.upgrades.ownedWeapons],
+  };
+  const consumed: CharmId[] = [];
+
+  for (const charmId of uniqueSelected) {
+    const stock = Math.max(0, Math.floor(nextUpgrades[charmId] || 0));
+    if (stock > 0) {
+      nextUpgrades[charmId] = stock - 1;
+      consumed.push(charmId);
+    }
+  }
+
+  if (consumed.length === 0) {
+    return { next: current, consumed: [] };
+  }
+
+  const next: SaveData = {
+    ...current,
+    upgrades: nextUpgrades,
+  };
+  persistSaveData(next);
+  return { next, consumed };
 }
 
 export function markTutorialCompleted(current: SaveData): SaveData {

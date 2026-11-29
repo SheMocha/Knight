@@ -15,7 +15,13 @@ import {
 } from 'lucide-react';
 import { AD_FREQUENCY_CONFIG, adFreeManager, AdManagerSnapshot } from '../game/ads';
 import { getLevelConfig, TOTAL_LEVELS } from '../game/levels';
-import { getCharmCost, getCharmLevel, SHOP_CHARMS, SHOP_WEAPONS } from '../game/shop';
+import {
+  getCharmStock,
+  getTotalConsumableStock,
+  MAX_CHARM_STOCK,
+  SHOP_CHARMS,
+  SHOP_WEAPONS,
+} from '../game/shop';
 import { CharmId, PlayerUpgrades, ShopOrigin, WeaponId } from '../game/types';
 
 interface UpgradeShopProps {
@@ -165,7 +171,7 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
             Eski Silah Dükkanı
           </h1>
           <p className="mt-0.5 text-xs text-amber-100/90">
-            Biriktirdiğin altınlarla kalıcı silahlar ve tılsımlar edin.
+            Kalıcı ağır silahlar kuşan, tek kullanımlık iksir ve tılsım stokla.
           </p>
         </div>
       </div>
@@ -196,6 +202,17 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
           >
             <FlaskConical className="w-4 h-4" />
             <span>İksir &amp; Tılsımlar</span>
+            {getTotalConsumableStock(upgrades) > 0 && (
+              <span
+                className={`px-1.5 py-0.5 rounded text-[10px] font-black tabular-nums leading-none ${
+                  tab === 'charms'
+                    ? 'bg-[#1c1304]/20 text-[#1c1304]'
+                    : 'bg-emerald-500/25 text-emerald-300 border border-emerald-400/40'
+                }`}
+              >
+                {getTotalConsumableStock(upgrades)}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -305,10 +322,9 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
               );
             })
           : SHOP_CHARMS.map((c) => {
-              const lvl = getCharmLevel(upgrades, c.id);
-              const maxed = lvl >= c.maxLevel;
-              const cost = getCharmCost(c, lvl);
-              const canAfford = !maxed && walletGold >= cost;
+              const stock = getCharmStock(upgrades, c.id);
+              const atMaxStock = stock >= MAX_CHARM_STOCK;
+              const canAfford = !atMaxStock && walletGold >= c.cost;
 
               const Icon =
                 c.id === 'luckyAmulet'
@@ -320,37 +336,38 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
               return (
                 <div
                   key={c.id}
-                  className="p-3.5 rounded-2xl border-2 bg-[#1a1426] border-slate-700/80 flex flex-col gap-2.5"
+                  className={`p-3.5 rounded-2xl border-2 flex flex-col gap-2.5 ${
+                    stock > 0
+                      ? 'bg-[#201830] border-emerald-500/45'
+                      : 'bg-[#1a1426] border-slate-700/80'
+                  }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
                       <div className="w-11 h-11 rounded-xl bg-[#2a1f3d] border border-amber-400/40 flex items-center justify-center shrink-0">
                         <Icon className="w-5 h-5 text-amber-300" />
                       </div>
-                      <div>
-                        <div className="font-crest text-sm font-bold text-amber-200 leading-tight">
-                          {c.name}
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className="font-crest text-sm font-bold text-amber-200 leading-tight">
+                            {c.name}
+                          </span>
+                          <span className="px-1.5 py-0.5 rounded bg-black/45 border border-amber-400/35 text-[10px] font-black text-amber-300 whitespace-nowrap">
+                            {c.shortEffect}
+                          </span>
                         </div>
-                        <div className="mt-0.5 text-xs font-bold text-emerald-300 tabular-nums">
-                          Seviye {lvl} / {c.maxLevel}
+                        <div
+                          className={`mt-1 text-xs font-extrabold tabular-nums ${
+                            stock > 0 ? 'text-emerald-300' : 'text-slate-400'
+                          }`}
+                        >
+                          Envanterde: {stock} Adet
                         </div>
                       </div>
                     </div>
                     <span className="text-xs font-black text-yellow-300 tabular-nums shrink-0">
-                      {maxed ? 'MAKSİMUM' : `${cost.toLocaleString('tr-TR')} Altın`}
+                      {c.cost.toLocaleString('tr-TR')} Altın
                     </span>
-                  </div>
-
-                  {/* Seviye Kademe Çubukları */}
-                  <div className="grid grid-cols-3 gap-1.5">
-                    {[1, 2, 3].map((step) => (
-                      <div
-                        key={step}
-                        className={`h-2 rounded-full ${
-                          lvl >= step ? 'bg-amber-400' : 'bg-slate-800 border border-slate-700'
-                        }`}
-                      />
-                    ))}
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed">{c.description}</p>
@@ -360,18 +377,18 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
                     disabled={!canAfford}
                     onClick={() => onBuyCharm(c.id)}
                     className={`w-full py-2.5 rounded-xl text-xs font-black ${
-                      maxed
+                      atMaxStock
                         ? 'bg-emerald-950/60 border border-emerald-500/40 text-emerald-300 cursor-default'
                         : canAfford
                           ? 'arcade-btn-gold cursor-pointer'
                           : 'bg-slate-800/90 border-2 border-slate-700 text-slate-500 cursor-not-allowed'
                     }`}
                   >
-                    {maxed
-                      ? 'En Üst Seviyede'
+                    {atMaxStock
+                      ? 'Maksimum Stokta'
                       : canAfford
-                        ? `Yükselt (${cost.toLocaleString('tr-TR')} Altın)`
-                        : `${cost.toLocaleString('tr-TR')} Altın Gerekli`}
+                        ? `Satın Al (${c.cost.toLocaleString('tr-TR')} Altın)`
+                        : `${c.cost.toLocaleString('tr-TR')} Altın Gerekli`}
                   </button>
                 </div>
               );

@@ -70,6 +70,7 @@ import {
   BonusBanner,
   BonusKind,
   BreakableKind,
+  CharmId,
   EnemyKind,
   FloatingPopup,
   GameScreen,
@@ -391,6 +392,9 @@ export class BlackKnightEngine {
   private spawnSeed = 1;
   private surpriseWitchesRemaining = 0;
   private surpriseWitchCooldown = 10;
+
+  // Bu bölüm için tüketilip aktif edilmiş iksir/tılsımlar (tür başına en fazla 1 adet)
+  private activeConsumables: CharmId[] = [];
 
   // Gerçek başarım takibi için bölüm bazlı istatistikler (oynanış mekaniğini değiştirmez)
   private roundSeq = 0;
@@ -744,9 +748,14 @@ export class BlackKnightEngine {
     this.emitHud();
   }
 
-  public startLevelRun(levelId: number, upgrades: PlayerUpgrades, currentWalletGold: number): void {
+  public startLevelRun(
+    levelId: number,
+    upgrades: PlayerUpgrades,
+    currentWalletGold: number,
+    activeConsumables: readonly CharmId[] = [],
+  ): void {
     this.isTutorialMode = false;
-    this.loadLevel(levelId, 'PLAYING', currentWalletGold, upgrades);
+    this.loadLevel(levelId, 'PLAYING', currentWalletGold, upgrades, activeConsumables);
     audioEngine.startMusic();
   }
 
@@ -954,11 +963,14 @@ export class BlackKnightEngine {
     targetScreen: GameScreen,
     currentWalletGold: number,
     upgrades: PlayerUpgrades,
+    activeConsumables: readonly CharmId[] = [],
   ): void {
     this.resetVictoryCinematicAndLighting();
     this.level = getLevelConfig(levelId);
     this.screen = targetScreen;
     this.upgrades = { ...upgrades, ownedWeapons: [...upgrades.ownedWeapons] };
+    this.activeConsumables =
+      targetScreen === 'PLAYING' ? Array.from(new Set<CharmId>(activeConsumables)) : [];
     this.levelEnding = false;
     this.quotaAnnounced = false;
 
@@ -1039,7 +1051,7 @@ export class BlackKnightEngine {
     this.swingPower = 0;
     this.swingHitChecked = false;
     this.dizzyTimer = 0;
-    this.dizzyDuration = getDizzyDuration(this.upgrades);
+    this.dizzyDuration = getDizzyDuration(this.activeConsumables);
     this.pigTimer = 0;
     this.getMedievalFlashTimer = 0;
     this.footstepDustAccum = 0;
@@ -1063,7 +1075,7 @@ export class BlackKnightEngine {
     this.roundSeq += 1;
     this.currentRunId = `run_${this.level.id}_${Date.now()}_${this.roundSeq}`;
     if (targetScreen === 'PLAYING') {
-      this.goldEconomy.beginLevelSession(this.currentRunId, this.level);
+      this.goldEconomy.beginLevelSession(this.currentRunId, this.level, this.activeConsumables);
     } else {
       this.goldEconomy.resetSession();
     }
@@ -2437,7 +2449,7 @@ export class BlackKnightEngine {
     // 4. Güç Toplama (Şarj)
     if (this.isCharging) {
       const surgeMult = this.powerSurgeTimer > 0 ? 1.65 : 1.0;
-      const rate = getChargeRate(this.upgrades) * surgeMult;
+      const rate = getChargeRate(this.activeConsumables) * surgeMult;
       const prevCharge = this.charge;
       this.charge = Math.min(1, this.charge + rate * dt);
       this.chargeTickAccum += dt;
@@ -2623,7 +2635,7 @@ export class BlackKnightEngine {
     // Boşa sallama cezası -> Sersemleme!
     if (hitTargets.length === 0) {
       if (!this.isTutorialMode) this.roundMistakes += 1;
-      this.dizzyDuration = this.isTutorialMode ? 0.48 : getDizzyDuration(this.upgrades);
+      this.dizzyDuration = this.isTutorialMode ? 0.48 : getDizzyDuration(this.activeConsumables);
       this.dizzyTimer = this.dizzyDuration;
       this.swingTimer = 0;
       this.hopOffsetX = 0;
@@ -5149,6 +5161,7 @@ export class BlackKnightEngine {
       quotaMet: this.level.isBossLevel
         ? Boolean(this.boss?.defeated)
         : this.scoreManager.isTargetMet(),
+      activeConsumables: [...this.activeConsumables],
       victoryCinematicActive: this.victoryCinematic.isActive(),
       victoryFadeAlpha: this.victoryFadeAlpha,
     });

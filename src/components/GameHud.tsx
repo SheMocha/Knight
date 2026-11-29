@@ -4,6 +4,7 @@ import {
   Coins,
   Flame,
   Pause,
+  ShieldAlert,
   Sparkles,
   Star,
   Volume2,
@@ -11,7 +12,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { getComboScoreBonusPct } from '../game/scoreManager';
-import { BonusKind, FloatingPopup, HudSnapshot, WeaponId } from '../game/types';
+import { BonusKind, CharmId, FloatingPopup, HudSnapshot, WeaponId } from '../game/types';
 import { TOTAL_LEVELS } from '../game/worlds';
 import { BossTopBar, BossTouchControls } from './BossControlsHud';
 import { ScreenFxOverlay } from './ScreenFxOverlay';
@@ -207,6 +208,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   const isEpicCombo = hud.combo >= 7;
   const isFireCombo = hud.combo >= 4;
   const isBossMode = hud.isBossLevel && hud.boss !== null;
+  const activeConsumables: CharmId[] = hud.activeConsumables ?? [];
   const isVictoryCinematic = Boolean(hud.victoryCinematicActive);
   const victoryFadeAlpha = Math.max(0, Math.min(1, hud.victoryFadeAlpha ?? 0));
 
@@ -375,6 +377,42 @@ export const GameHud: React.FC<GameHudProps> = ({
                 />
               </div>
             </div>
+          </div>
+        )}
+
+        {/* Satır 2b: Bölüm Boyunca Aktif Tüketilebilir İksir/Tılsım Buff İkonları */}
+        {activeConsumables.length > 0 && (
+          <div className="flex items-center flex-wrap gap-1.5">
+            {activeConsumables.map((id) => {
+              const meta =
+                id === 'luckyAmulet'
+                  ? {
+                      label: 'Şans +%16',
+                      cls: 'bg-amber-950/90 border-yellow-400/75 text-yellow-200',
+                      Icon: Sparkles,
+                    }
+                  : id === 'armorOil'
+                    ? {
+                        label: 'Zırh Yağı',
+                        cls: 'bg-emerald-950/90 border-emerald-400/75 text-emerald-200',
+                        Icon: ShieldAlert,
+                      }
+                    : {
+                        label: 'Güç +%45',
+                        cls: 'bg-orange-950/90 border-orange-400/75 text-orange-200',
+                        Icon: Zap,
+                      };
+              const BuffIcon = meta.Icon;
+              return (
+                <span
+                  key={id}
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg border text-[10px] font-black tracking-wide leading-none ${meta.cls}`}
+                >
+                  <BuffIcon className="w-3 h-3 shrink-0" />
+                  <span>{meta.label}</span>
+                </span>
+              );
+            })}
           </div>
         )}
 

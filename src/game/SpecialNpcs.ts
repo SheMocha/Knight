@@ -118,6 +118,114 @@ export function getSpecialNpcSpec(kind: SpecialNpcKind): SpecialNpcSpec {
 }
 
 const npcTexCache = new Map<string, THREE.CanvasTexture>();
+const npcBadgeTexCache = new Map<string, THREE.CanvasTexture>();
+const npcBadgeMatCache = new Map<string, THREE.MeshBasicMaterial>();
+let sharedBadgeGeo: THREE.PlaneGeometry | null = null;
+
+const BADGE_CANVAS_W = 512;
+const BADGE_CANVAS_H = 128;
+const BADGE_PLANE_W = 2.88;
+const BADGE_PLANE_H = 0.72;
+
+// Karakter dokusundaki (256x320) baş/taç/şapka üst piksel Y noktası — rozet tam üstüne hizalanır
+const HEAD_TOP_CANVAS_Y: Record<SpecialNpcKind, number> = {
+  princess: 34,
+  king: 34,
+  priest: 28,
+  child: 86,
+  gold_merchant: 46,
+  chicken: 145,
+  traveler: 30,
+};
+
+function makeNpcBadgeTex(kind: SpecialNpcKind): THREE.CanvasTexture {
+  const key = `npc_badge_${kind}`;
+  const cached = npcBadgeTexCache.get(key);
+  if (cached) return cached;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = BADGE_CANVAS_W;
+  canvas.height = BADGE_CANVAS_H;
+  const ctx = canvas.getContext('2d')!;
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  const spec = NPC_SPECS[kind];
+  const cx = BADGE_CANVAS_W / 2;
+  const cy = BADGE_CANVAS_H / 2;
+
+  // Okunaklı ve taşmayan dinamik yazı boyutu
+  const maxTextWidth = BADGE_CANVAS_W - 84;
+  let fontSize = 54;
+  ctx.font = `900 ${fontSize}px "Trebuchet MS", "Segoe UI", system-ui, sans-serif`;
+  let measuredWidth = ctx.measureText(spec.badgeText).width;
+  if (measuredWidth > maxTextWidth) {
+    fontSize = Math.max(40, Math.floor(fontSize * (maxTextWidth / measuredWidth)));
+    ctx.font = `900 ${fontSize}px "Trebuchet MS", "Segoe UI", system-ui, sans-serif`;
+    measuredWidth = ctx.measureText(spec.badgeText).width;
+  }
+
+  const pillW = Math.min(BADGE_CANVAS_W - 20, Math.max(256, Math.ceil(measuredWidth + 76)));
+  const pillH = 92;
+  const pillX = cx - pillW / 2;
+  const pillY = cy - pillH / 2;
+  const pillRadius = pillH / 2;
+
+  // Arka plandan net ayrışma için yumuşak koyu gölge + dolgun rozet gövdesi
+  ctx.save();
+  ctx.shadowColor = 'rgba(0, 0, 0, 0.78)';
+  ctx.shadowBlur = 10;
+  ctx.shadowOffsetY = 4;
+  ctx.fillStyle = spec.forbidden ? 'rgba(127, 29, 29, 0.96)' : 'rgba(15, 23, 42, 0.95)';
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillRadius);
+  ctx.fill();
+  ctx.restore();
+
+  ctx.strokeStyle = spec.badgeColor;
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.roundRect(pillX, pillY, pillW, pillH, pillRadius);
+  ctx.stroke();
+
+  // Kalın dış kontur + yüksek kontrastlı dolgu ile mobilde net okunurluk
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = 8;
+  ctx.strokeStyle = '#09090b';
+  ctx.strokeText(spec.badgeText, cx, cy + 2);
+  ctx.fillStyle = spec.forbidden ? '#ffffff' : spec.badgeColor;
+  ctx.fillText(spec.badgeText, cx, cy + 2);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.generateMipmaps = false;
+  tex.minFilter = THREE.LinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  npcBadgeTexCache.set(key, tex);
+  return tex;
+}
+
+function getNpcBadgeMaterial(kind: SpecialNpcKind): THREE.MeshBasicMaterial {
+  const cached = npcBadgeMatCache.get(kind);
+  if (cached) return cached;
+  const mat = new THREE.MeshBasicMaterial({
+    map: makeNpcBadgeTex(kind),
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  npcBadgeMatCache.set(kind, mat);
+  return mat;
+}
+
+function getSharedBadgeGeo(): THREE.PlaneGeometry {
+  if (!sharedBadgeGeo) {
+    sharedBadgeGeo = new THREE.PlaneGeometry(BADGE_PLANE_W, BADGE_PLANE_H);
+  }
+  return sharedBadgeGeo;
+}
 
 function makeNpcTex(kind: SpecialNpcKind): THREE.CanvasTexture {
   const key = `npc_${kind}`;
@@ -131,23 +239,7 @@ function makeNpcTex(kind: SpecialNpcKind): THREE.CanvasTexture {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  const spec = NPC_SPECS[kind];
   const cx = 128;
-
-  // Üstte okunaklı uyarı veya ödül rozeti (oyuncuya adil görsel sinyal)
-  ctx.fillStyle = spec.forbidden ? 'rgba(127, 29, 29, 0.94)' : 'rgba(15, 23, 42, 0.88)';
-  ctx.strokeStyle = spec.badgeColor;
-  ctx.lineWidth = 4;
-  ctx.beginPath();
-  ctx.roundRect(38, 12, 180, 38, 19);
-  ctx.fill();
-  ctx.stroke();
-
-  ctx.fillStyle = spec.forbidden ? '#fef2f2' : spec.badgeColor;
-  ctx.font = '900 20px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(spec.badgeText, cx, 32);
 
   // Zemin gölgesi
   ctx.fillStyle = 'rgba(8, 7, 12, 0.35)';
@@ -395,7 +487,16 @@ export function createSpecialNpcMesh(kind: SpecialNpcKind): THREE.Group {
     side: THREE.DoubleSide,
     depthWrite: false,
   });
-  group.add(new THREE.Mesh(geo, mat));
+  const bodyMesh = new THREE.Mesh(geo, mat);
+  group.add(bodyMesh);
+
+  // Üstte yüksek çözünürlüklü, tüm NPC'lerde eşit ve net okunabilir ayrı yazı rozeti
+  const headTopWorldY = planeH * (0.98 - HEAD_TOP_CANVAS_Y[kind] / 320);
+  const badgeMesh = new THREE.Mesh(getSharedBadgeGeo(), getNpcBadgeMaterial(kind));
+  badgeMesh.position.set(0, headTopWorldY + BADGE_PLANE_H * 0.62, 0.08);
+  badgeMesh.renderOrder = 10;
+  badgeMesh.name = 'npcBadge';
+  group.add(badgeMesh);
 
   // Zemin aura halkası: Yasaklı NPC'ler kırmızı, Bonus NPC'ler altın-mavi parlar
   const ringGeo = new THREE.RingGeometry(0.62, 0.85, 22);
@@ -418,4 +519,12 @@ export function createSpecialNpcMesh(kind: SpecialNpcKind): THREE.Group {
 export function disposeSpecialNpcCache(): void {
   npcTexCache.forEach((tex) => tex.dispose());
   npcTexCache.clear();
+  npcBadgeTexCache.forEach((tex) => tex.dispose());
+  npcBadgeTexCache.clear();
+  npcBadgeMatCache.forEach((mat) => mat.dispose());
+  npcBadgeMatCache.clear();
+  if (sharedBadgeGeo) {
+    sharedBadgeGeo.dispose();
+    sharedBadgeGeo = null;
+  }
 }

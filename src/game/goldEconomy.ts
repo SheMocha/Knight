@@ -1,6 +1,7 @@
 import {
   BossConfig,
   BreakableKind,
+  CharmId,
   EnemyKind,
   LevelConfig,
   LevelEventKind,
@@ -41,7 +42,8 @@ export const MIN_GOLD_MULTIPLIER = 1.0;
 
 /**
  * Silah başına kontrollü altın bonusu (savaş hasarındaki `powerMult`'tan ayrılmıştır).
- * Toplam mağaza ekonomisi (43.150 altın) ile uyumlu dengeli ilerleme sağlar.
+ * Kalıcı silah toplam maliyeti (28.950 altın) + tüketilebilir iksir/tılsım ekonomisiyle
+ * uyumlu dengeli ilerleme sağlar.
  */
 export const WEAPON_GOLD_BONUS: Record<WeaponId, number> = {
   club: 0,
@@ -52,7 +54,7 @@ export const WEAPON_GOLD_BONUS: Record<WeaponId, number> = {
   mace: 0.44,
 };
 
-export const LUCKY_AMULET_BONUS_PER_LEVEL = 0.06; // +6% / +12% / +18%
+export const LUCKY_AMULET_CONSUMABLE_BONUS = 0.16; // Tüketilebilir Şans Muskası aktifken +%16 (1.65x tavan içinde)
 export const CRIT_GOLD_BONUS = 0.08; // %100 şarj kritik vuruşta +8% (tavan 1.65x içinde)
 
 export const ENEMY_BASE_GOLD: Record<EnemyKind, number> = {
@@ -178,15 +180,23 @@ export function getWeaponGoldBonusPct(weaponId: WeaponId): number {
 
 /**
  * Merkezi Altın Çarpanı Hesaplayıcısı:
- * - Yalnızca donatılan silahın altın bonusu + Şans Muskası (+%6/svy) + isteğe bağlı
- *   %100 kritik vuruş bonusu (+%8) toplamsal olarak birleşir.
+ * - Yalnızca donatılan silahın altın bonusu + bu bölüm için tüketilip aktif edilmiş
+ *   Şans Muskası (+%16) + isteğe bağlı %100 kritik vuruş bonusu (+%8) toplamsal olarak birleşir.
+ * - Envanterde bekleyen (kuşanılmamış) Şans Muskaları altın çarpanını ARTIRMAZ.
  * - Kombo, 2X Çift Skor ve Süper Güç bu hesaba HİÇBİR ZAMAN girmez.
- * - Maksimum tavan: 1.65x.
+ * - Maksimum tavan: MAX_GOLD_MULTIPLIER (1.65x).
  */
-export function calculateGoldMultiplier(upgrades: PlayerUpgrades, isCrit = false): number {
+export function calculateGoldMultiplier(
+  upgrades: PlayerUpgrades,
+  isCrit = false,
+  activeConsumables: readonly CharmId[] | ReadonlySet<CharmId> = [],
+): number {
   const weaponBonus = WEAPON_GOLD_BONUS[upgrades.equippedWeapon] ?? 0;
-  const amuletLevel = Math.max(0, Math.min(3, Math.floor(upgrades.luckyAmulet || 0)));
-  const amuletBonus = amuletLevel * LUCKY_AMULET_BONUS_PER_LEVEL;
+  const hasLuckyAmulet =
+    activeConsumables instanceof Set
+      ? activeConsumables.has('luckyAmulet')
+      : (activeConsumables as readonly CharmId[]).includes('luckyAmulet');
+  const amuletBonus = hasLuckyAmulet ? LUCKY_AMULET_CONSUMABLE_BONUS : 0;
   const critBonus = isCrit ? CRIT_GOLD_BONUS : 0;
 
   const raw = 1 + weaponBonus + amuletBonus + critBonus;
@@ -379,8 +389,14 @@ export class GoldEconomyManager {
   private readonly allocatedSourceKeys = new Set<string>();
   private readonly collectedPickupKeys = new Set<string>();
   private readonly settledRunIds = new Set<string>();
+  // Yalnızca bu bölüm için tüketilip aktif edilmiş iksir/tılsımlar
+  private readonly activeConsumables = new Set<CharmId>();
 
-  public beginLevelSession(runId: string, level: LevelConfig): void {
+  public beginLevelSession(
+    runId: string,
+    level: LevelConfig,
+    activeConsumables: readonly CharmId[] = [],
+  ): void {
     this.runId = runId;
     this.levelId = level.id;
     this.isBossLevel = level.isBossLevel;
@@ -411,6 +427,10 @@ export class GoldEconomyManager {
     this.sessionFailed = false;
     this.allocatedSourceKeys.clear();
     this.collectedPickupKeys.clear();
+    this.activeConsumables.clear();
+    for (const c of activeConsumables) {
+      this.activeConsumables.add(c);
+    }
   }
 
   public resetSession(): void {
@@ -425,6 +445,7 @@ export class GoldEconomyManager {
     this.sessionFailed = false;
     this.allocatedSourceKeys.clear();
     this.collectedPickupKeys.clear();
+    this.activeConsumables.clear();
   }
 
   public getRunId(): string {
@@ -494,7 +515,7 @@ export class GoldEconomyManager {
   ): number {
     const base = getEnemyBaseGold(kind, isSprinter);
     if (base <= 0) return 0;
-    const mult = calculateGoldMultiplier(upgrades, isCrit);
+    const mult = calculateGoldMultiplier(upgrades, isCrit, this.activeConsumables);
     const raw = Math.max(2, Math.round(base * this.levelGoldScale * mult));
     return this.reserveAllocation(`target_${entityId}`, raw);
   }
@@ -511,7 +532,7 @@ export class GoldEconomyManager {
   ): number {
     const base = getBreakableBaseGold(kind);
     if (base <= 0 || portion <= 0) return 0;
-    const mult = calculateGoldMultiplier(upgrades, isCrit);
+    const mult = calculateGoldMultiplier(upgrades, isCrit, this.activeConsumables);
     const raw = Math.max(2, Math.round(base * portion * this.levelGoldScale * mult));
     return this.reserveAllocation(`target_${entityId}`, raw);
   }
@@ -536,7 +557,7 @@ export class GoldEconomyManager {
   ): number {
     const base = getSpecialNpcBaseGold(kind);
     if (base <= 0) return 0;
-    const mult = calculateGoldMultiplier(upgrades, isCrit);
+    const mult = calculateGoldMultiplier(upgrades, isCrit, this.activeConsumables);
     const raw = Math.max(4, Math.round(base * this.levelGoldScale * mult));
     return this.reserveAllocation(`target_${entityId}`, raw);
   }
@@ -589,7 +610,7 @@ export class GoldEconomyManager {
     const remainingBossHitBudget = Math.max(0, this.bossHitGoldBudget - this.bossHitGoldAllocated);
     if (remainingBossHitBudget <= 0) return 0;
 
-    const mult = calculateGoldMultiplier(upgrades, isCrit);
+    const mult = calculateGoldMultiplier(upgrades, isCrit, this.activeConsumables);
     const perHitBase = Math.max(4, Math.round((this.bossHitGoldBudget / 12) * mult));
     const capped = Math.min(remainingBossHitBudget, perHitBase);
     const allocated = this.reserveAllocation(`boss_hit_${hitSeq}`, capped);
@@ -605,7 +626,8 @@ export class GoldEconomyManager {
   public allocateBossDefeatGold(bossId: string, upgrades: PlayerUpgrades): number {
     if (!this.isSessionActive() || !this.isBossLevel) return 0;
     // Silah / muska bonusu boss yenilgisinde kontrollü +%0..+%15 tavan uygular
-    const gearMult = 1 + Math.min(0.15, (calculateGoldMultiplier(upgrades, false) - 1) * 0.25);
+    const gearMult =
+      1 + Math.min(0.15, (calculateGoldMultiplier(upgrades, false, this.activeConsumables) - 1) * 0.25);
     // Vuruş bütçesinden kullanılmamış pay da yenilgi patlamasına eklenerek oyuncu adil ödül alır
     const unusedHitBudget = Math.max(0, this.bossHitGoldBudget - this.bossHitGoldAllocated);
     const targetRaw = Math.round((this.bossDefeatGoldBudget + unusedHitBudget) * gearMult);

@@ -52,27 +52,32 @@ export const SHOP_WEAPONS: ShopWeapon[] = [
   },
 ];
 
+export const MAX_CHARM_STOCK = 999;
+
 export const SHOP_CHARMS: ShopCharm[] = [
   {
     id: 'luckyAmulet',
     name: 'Şans Muskası',
-    costs: [450, 1200, 2600],
-    maxLevel: 3,
-    description: 'Her seviye düşen altın miktarını +%6 artırır (tavan çarpan içinde).',
+    cost: 160,
+    shortEffect: '+%16 Altın',
+    description:
+      'Aktif edildiği bölüm boyunca düşen altın miktarını +%16 artırır (1.65x tavan içinde). Tek kullanımlıktır; kazanılsa da kaybedilse de iade edilmez.',
   },
   {
     id: 'armorOil',
     name: 'Zırh Yağı',
-    costs: [500, 1350, 2800],
-    maxLevel: 3,
-    description: 'Boşa salladığında sersemleme süresini belirgin şekilde kısaltır.',
+    cost: 140,
+    shortEffect: 'Sersem -%57',
+    description:
+      'Aktif edildiği bölümde boşa sallama sersemleme süresini 1.50 sn yerine 0.65 sn’ye indirir. Tek kullanımlıktır; iade edilmez.',
   },
   {
     id: 'strengthTonic',
     name: 'Güç İksiri',
-    costs: [600, 1500, 3200],
-    maxLevel: 3,
-    description: 'Basılı tutarken silah güç çubuğunun çok daha hızlı dolmasını sağlar.',
+    cost: 220,
+    shortEffect: 'Şarj +%45',
+    description:
+      'Aktif edildiği bölüm boyunca silah güç çubuğunun +%45 daha hızlı dolmasını sağlar. Tek kullanımlıktır; iade edilmez.',
   },
 ];
 
@@ -90,25 +95,46 @@ export function getWeaponSpec(id: WeaponId): ShopWeapon {
   return SHOP_WEAPONS.find((w) => w.id === id) || SHOP_WEAPONS[0];
 }
 
-export function getCharmCost(charm: ShopCharm, currentLevel: number): number {
-  const idx = Math.max(0, Math.min(charm.costs.length - 1, currentLevel));
-  return charm.costs[idx];
+export function getCharmSpec(id: CharmId): ShopCharm {
+  return SHOP_CHARMS.find((c) => c.id === id) || SHOP_CHARMS[0];
 }
 
-export function getCharmLevel(upgrades: PlayerUpgrades, id: CharmId): number {
-  return upgrades[id];
+export function getCharmStock(upgrades: PlayerUpgrades, id: CharmId): number {
+  return Math.max(0, Math.min(MAX_CHARM_STOCK, Math.floor(upgrades[id] || 0)));
 }
 
-export function getChargeRate(upgrades: PlayerUpgrades): number {
-  // Taban hız ~0.92 sn'de tam dolar; her Güç İksiri +%25 hızlandırır
-  return 1.08 * (1 + upgrades.strengthTonic * 0.25);
+export function hasAnyConsumableInStock(upgrades: PlayerUpgrades): boolean {
+  return (
+    getCharmStock(upgrades, 'luckyAmulet') > 0 ||
+    getCharmStock(upgrades, 'armorOil') > 0 ||
+    getCharmStock(upgrades, 'strengthTonic') > 0
+  );
 }
 
-export function getDizzyDuration(upgrades: PlayerUpgrades): number {
-  // Taban 1.5sn ceza; Zırh Yağı ile 1.15sn -> 0.8sn -> 0.45sn'ye iner
-  return Math.max(0.45, 1.5 - upgrades.armorOil * 0.35);
+export function getTotalConsumableStock(upgrades: PlayerUpgrades): number {
+  return (
+    getCharmStock(upgrades, 'luckyAmulet') +
+    getCharmStock(upgrades, 'armorOil') +
+    getCharmStock(upgrades, 'strengthTonic')
+  );
 }
 
-export function getGoldMultiplier(upgrades: PlayerUpgrades, isCrit = false): number {
-  return calculateGoldMultiplier(upgrades, isCrit);
+export function getChargeRate(activeConsumables: readonly CharmId[] = []): number {
+  // Taban hız ~0.92 sn'de tam dolar; aktif Güç İksiri +%45 hızlandırır (~0.64 sn)
+  const hasTonic = activeConsumables.includes('strengthTonic');
+  return hasTonic ? 1.08 * 1.45 : 1.08;
+}
+
+export function getDizzyDuration(activeConsumables: readonly CharmId[] = []): number {
+  // Taban 1.50 sn ceza; aktif Zırh Yağı sersemleme süresini 0.65 sn'ye indirir
+  const hasOil = activeConsumables.includes('armorOil');
+  return hasOil ? 0.65 : 1.5;
+}
+
+export function getGoldMultiplier(
+  upgrades: PlayerUpgrades,
+  isCrit = false,
+  activeConsumables: readonly CharmId[] = [],
+): number {
+  return calculateGoldMultiplier(upgrades, isCrit, activeConsumables);
 }

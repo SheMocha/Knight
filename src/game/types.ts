@@ -239,17 +239,17 @@ export interface ShopWeapon {
 export interface ShopCharm {
   id: CharmId;
   name: string;
-  costs: [number, number, number]; // 3 seviye için dengeli fiyatlar
-  maxLevel: number;
+  cost: number; // Tekil tüketilebilir adet fiyatı
+  shortEffect: string; // Kompakt etki özeti
   description: string;
 }
 
 export interface PlayerUpgrades {
   ownedWeapons: WeaponId[];
   equippedWeapon: WeaponId;
-  luckyAmulet: number; // 0..3 (vuruş başına daha fazla altın)
-  armorOil: number; // 0..3 (ıskalayınca daha hızlı toparlanma)
-  strengthTonic: number; // 0..3 (daha hızlı şarj)
+  luckyAmulet: number; // Envanterdeki tüketilebilir stok adedi (0..999)
+  armorOil: number; // Envanterdeki tüketilebilir stok adedi (0..999)
+  strengthTonic: number; // Envanterdeki tüketilebilir stok adedi (0..999)
 }
 
 export interface LevelConfig {
@@ -347,6 +347,7 @@ export interface HudSnapshot {
   activeBonusBanner: BonusBanner | null;
   screenEffects: ScreenEffectState[];
   quotaMet: boolean;
+  activeConsumables?: CharmId[]; // Bu bölümde tüketilip aktif edilen iksir/tılsımlar (tür başına maks 1)
   victoryCinematicActive?: boolean;
   victoryFadeAlpha?: number;
 }

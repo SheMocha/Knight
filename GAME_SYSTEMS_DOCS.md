@@ -73,6 +73,7 @@ Bu doküman, Three.js tabanlı **The Black Knight: Orta Çağ Altın Avı** oyun
   - `gold_merchant` (Altın Tüccarı): Bolca altın kesesi ve sikke yağmuru döker.
   - `chicken` (Tavuk): Gıdaklayarak tüy fırtınası çıkarır ve eğlenceli ekstra skor + altın verir.
   - `traveler` (Gizemli Gezgin): Rastgele bonus veya hazine kesesi bırakır.
+- **Üst Uyarı/Ödül Rozetleri:** Tüm özel NPC yazıları (`ALTIN +`, `DOKUNMA!`, `MASUM! VURMA`, `KRAL! VURMA`, `Gıdak!`, `SÜRPRİZ?`), karakter dokusundan bağımsız yüksek çözünürlüklü (`512×128`, mipmap kapalı, kalın koyu konturlu) önbellekli ayrı bir rozet katmanında (`npcBadge`, `2.88 × 0.72` dünya birimi) tüm karakter boylarında eşit ve net okunabilir boyutta çizilir; `disposeSpecialNpcCache()` ile temizlenir.
 
 ---
 
@@ -104,8 +105,9 @@ Altın kazanma, hesaplama, geçici bakiye takibi ve kalıcı ödül aktarımı `
 - **Skor / Kombo Ayrımı:** Kombo çarpanı, `2X Çift Skor`, `Süper Güç` ve `Ekstra Puan` bonusları altın hesaplamasına kesinlikle girmez.
 
 ### 7.2 60 Bölümlük Dengeli Altın Eğrisi (`computeLevelGoldCalibration`)
-- **Mağaza Toplam Maliyeti:** Silahlar (`28.950`) + Tılsımlar (`14.200`) = **43.150 Altın**.
-- **60 Bölüm Beklenen Toplam Kazanç (Tek Sefer Geçiş):** **37.790 Altın** (`29.760` bölüm içi + `8.030` tamamlama bonusu); üst tavanlı tam performansla **47.290 Altın**.
+- **Mağaza Kalıcı Silah Toplam Maliyeti:** **28.950 Altın** (`Tahta Tokmak 750` + `Savaş Çekici 2.200` + `Savaş Baltası 4.500` + `Excalibur 8.000` + `Dikenli Gürz 13.500`).
+- **Tüketilebilir İksir & Tılsım Fiyat Bandı:** Tekil adet fiyatları **140 – 220 Altın** (`Zırh Yağı 140`, `Şans Muskası 160`, `Güç İksiri 220`) olacak şekilde 60 bölümlük altın ekonomisine kalibre edilmiştir.
+- **60 Bölüm Beklenen Toplam Kazanç (Tek Sefer Geçiş):** **37.790 Altın** (`29.760` bölüm içi + `8.030` tamamlama bonusu); üst tavanlı tam performansla **47.290 Altın**. Bu yapı, oyuncunun 60 bölüm boyunca tüm kalıcı silahları açarken kritik/zor bölümlerde veya Boss savaşlarında stokladığı tüketilebilir eşyaları taktiksel olarak kullanmasına imkân tanır.
 - **Örnek Bölümler:**
   - Bölüm 1 (46 sn): ~120 bölüm içi (maks 160) + 30 tamamlama bonusu = **150 Altın**
   - Bölüm 10 (Boss): ~280 bölüm içi (maks 320) + 100 tamamlama bonusu = **380 Altın**
@@ -120,4 +122,36 @@ Altın kazanma, hesaplama, geçici bakiye takibi ve kalıcı ödül aktarımı `
 3. **Bölüm Başarısında (`LEVEL_CLEAR` / `VICTORY`):** Havadaki kazanılmış sikkeler tamamlanır, `settleLevelVictory(runId)` `collectedLevelGold + completionBonusGold` toplamını tek işlemde hesaplar. `recordLevelResult` bu toplamı tek atomik yazmayla kalıcı `walletGold` bakiyesine ekler ve `runId` bilgisini `SaveData.settledRunIds` içinde saklayarak ikinci kez aktarımı engeller. `gold_earned` Google Play başarımı yalnızca bu kalıcı aktarım sonrasında tetiklenir.
 4. **Uygulama Kapanması / Yeniden Başlatma:** Geçici altın yalnızca RAM'de tutulduğundan uygulama yarıda kapatılıp açıldığında kalıcı bakiyeye dönüşmez. Bölüm yeniden başlatıldığında `beginLevelSession()` geçici bakiyeyi `0` olarak sıfırlar.
 5. **Ödüllü Reklam İzolasyonu:** Google AdMob `OnUserEarnedRewardListener` + benzersiz `grantToken` doğrulamasıyla kazanılan reklam altınları (`adConfig.ts`: mağaza +100, günlük +150, bölüm sonu %35 / min 50 / maks 300) geçici bölüm bakiyesinden tamamen bağımsız olarak `creditPermanentRewardedAdGold` ile tek seferlik kalıcı bakiyeye aktarılır.
+
+---
+
+## 8. Tüketilebilir İksir & Tılsım Envanteri (Consumable Inventory) ve Bölüm Hazırlığı
+
+**Eski Silah Dükkanı (`UpgradeShop.tsx`)** iki ayrı satın alma modelini birlikte sunar:
+- **Ağır Silahlar (Kalıcı):** Tek seferlik satın alınır ve istenildiği zaman kuşanılır (`28.950 Altın` toplam silah maliyeti).
+- **İksir & Tılsımlar (Stoklanabilir / Tüketilebilir):** Eski kalıcı "Seviye 0/3 Yükseltme" yapısı kaldırılmış; yerine adet bazlı satın alınıp stoklanan tek kullanımlık envanter sistemi (`src/game/shop.ts`, `src/game/storage.ts`) getirilmiştir.
+
+### 8.1 Tüketilebilir Eşya Kataloğu ve Ekonomi Kalibrasyonu
+
+| Eşya (`CharmId`) | Tekil Fiyat | Bölüm İçi Pasif Etki | Ekonomi & Güvenlik Kuralı |
+| :--- | :--- | :--- | :--- |
+| **Şans Muskası** (`luckyAmulet`) | **160 Altın** | Bölüm boyunca düşen altınları **+%16** artırır | `goldEconomy.ts` içindeki `MAX_GOLD_MULTIPLIER (1.65x)` üst tavanına tabidir; envanterde bekleyen (kuşanılmamış) stoklar çarpanı artırmaz. |
+| **Zırh Yağı** (`armorOil`) | **140 Altın** | Boşa sallama sersemleme süresini `1.50 sn` → **`0.65 sn`** (-%57) indirir | Yalnızca o bölüm için aktif edildiğinde geçerlidir. |
+| **Güç İksiri** (`strengthTonic`) | **220 Altın** | Silah güç çubuğu dolum hızını **+%45** artırır (`~0.92 sn` → `~0.64 sn`) | Yalnızca o bölüm için aktif edildiğinde geçerlidir. |
+
+- Oyuncu kalıcı altın bakiyesi yettiği sürece aynı eşyadan birden fazla adet satın alıp stoklayabilir (`MAX_CHARM_STOCK = 999`).
+- Stok adetleri `SaveData.upgrades` (`luckyAmulet`, `armorOil`, `strengthTonic`) alanlarında `localStorage` içine anlık olarak kaydedilir (`purchaseConsumableCharm`).
+
+### 8.2 Bölüm Öncesi Eşya Seçim (Hazırlık / Loadout) Akışı
+- Oyuncu herhangi bir yerden bir bölümü başlatmak istediğinde (`Ana Menü`, `Bölüm Haritası`, `Mağaza`, `Bölüm Sonu`, `Oyun Bitti`, `Eğitim Çıkışı`), `hasAnyConsumableInStock()` kontrolü yapılır:
+  - Envanterde **hiç** tüketilebilir eşya yoksa hazırlık penceresi atlanır ve bölüm doğrudan eşyasız başlatılır.
+  - Envanterde **en az 1 adet** eşya varsa `backdrop-blur` kullanmayan kompakt **Bölüm Hazırlığı (`LevelLoadoutModal.tsx`)** penceresi açılır.
+- Oyuncu bu ekranda envanterindeki eşyalardan o bölümde aktif etmek istediklerini seçebilir (**her eşya türünden bir bölümde en fazla 1 adet**).
+- Oyuncu hiçbir eşya seçmeden **"Eşyasız Savaşa Başla"** diyebilir ya da seçtiği eşyalarla **"Savaşa Başla"** butonuna basarak bölüme girebilir.
+
+### 8.3 Tüketim, HUD Gösterimi ve Game Over (Yanma) Kuralı
+- **Anlık Tüketim:** Oyuncu hazırlık ekranında savaşı başlattığı anda `consumeLoadoutForLevelStart()` çalışır; seçili her eşyanın stoğundan **1 adet** düşülür ve anında `localStorage` içine kalıcı olarak kaydedilir.
+- **Aktif Buff Gösterimi:** Tüketilip aktif edilen eşyalar o bölüm boyunca `BlackKnightEngine.activeConsumables` ve `GoldEconomyManager` içinde tutulur; `GameHud.tsx` üst bloğunda aktif buff rozetleri (`Şans +%16`, `Zırh Yağı`, `Güç +%45`) olarak görünür.
+- **KESİN YANMA (İADE YOK) KURALI:** Bölüm **kazanılsa da**, **kaybedilse de** (`GAME_OVER` — süre bitimi, Boss yenilgisi veya Prenses/Kral/Rahip/Çocuk vurma) ya da **bölüm yarıda bırakılıp çıkılsa / uygulama kapatılsa da** o bölüm için tüketilmiş eşyalar **ASLA iade edilmez**; oyuncunun envanterinden kalıcı olarak eksilmiş olur.
+
 

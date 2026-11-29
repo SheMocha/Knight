@@ -3,6 +3,7 @@ import { AchievementToast } from './components/AchievementToast';
 import { ChapterTransition } from './components/ChapterTransition';
 import { GameHud } from './components/GameHud';
 import { GameModals } from './components/GameModals';
+import { LevelLoadoutModal } from './components/LevelLoadoutModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { UpgradeShop } from './components/UpgradeShop';
@@ -15,16 +16,17 @@ import { adManager, AdManagerSnapshot, RewardedPlacement } from './game/ads';
 import { audioEngine } from './game/audio';
 import { BlackKnightEngine } from './game/engine';
 import {
-  getCharmCost,
-  getCharmLevel,
+  getCharmSpec,
   getWeaponSpec,
-  SHOP_CHARMS,
+  hasAnyConsumableInStock,
 } from './game/shop';
 import {
+  consumeLoadoutForLevelStart,
   creditPermanentRewardedAdGold,
   loadSaveData,
   markTutorialCompleted,
   persistSaveData,
+  purchaseConsumableCharm,
   recordLevelResult,
   shouldAutoStartTutorial,
 } from './game/storage';
@@ -78,6 +80,7 @@ const INITIAL_HUD: HudSnapshot = {
   activeBonusBanner: null,
   screenEffects: [],
   quotaMet: false,
+  activeConsumables: [],
   victoryCinematicActive: false,
   victoryFadeAlpha: 0,
 };
@@ -126,6 +129,11 @@ export default function App() {
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [result, setResult] = useState<LevelResult | null>(null);
   const [transitionLevelId, setTransitionLevelId] = useState<number | null>(null);
+  const [pendingLoadout, setPendingLoadout] = useState<{
+    levelId: number;
+    withTransition: boolean;
+  } | null>(null);
+  const pendingRunConsumablesRef = useRef<CharmId[]>([]);
   const [achievementSnapshot, setAchievementSnapshot] = useState<AchievementManagerSnapshot>(() =>
     achievementManager.getSnapshot(),
   );
@@ -443,27 +451,79 @@ export default function App() {
 
   // Her yeni bölüm başlangıcında bölüm skoru ve kotası 0'dan başlar;
   // kalıcı mağaza ekipmanı ve altın kesesi korunur.
-  const launchLevel = useCallback((levelId: number) => {
+  const launchLevel = useCallback((levelId: number, activeConsumables: CharmId[] = []) => {
     audioEngine.unlock();
     audioEngine.playUiClick();
     const current = saveDataRef.current;
+    pendingRunConsumablesRef.current = [];
     setSelectedLevel(levelId);
     setCurrentLevelId(levelId);
     setResult(null);
     setPopups([]);
     setScreen('PLAYING');
-    engineRef.current?.startLevelRun(levelId, current.upgrades, current.walletGold);
+    engineRef.current?.startLevelRun(
+      levelId,
+      current.upgrades,
+      current.walletGold,
+      activeConsumables,
+    );
   }, []);
 
   // Yeni bölüme geçerken atmosferik bölüm geçiş animasyonu oynatır (süre geçiş bitince başlar)
-  const launchLevelWithTransition = useCallback((levelId: number) => {
-    audioEngine.unlock();
+  const launchLevelWithTransition = useCallback(
+    (levelId: number, activeConsumables: CharmId[] = []) => {
+      audioEngine.unlock();
+      audioEngine.playUiClick();
+      pendingRunConsumablesRef.current = [...activeConsumables];
+      setSelectedLevel(levelId);
+      setCurrentLevelId(levelId);
+      setResult(null);
+      setPopups([]);
+      setTransitionLevelId(levelId);
+    },
+    [],
+  );
+
+  // Envanterde en az 1 adet tüketilebilir iksir/tılsım varsa bölüm öncesi hazırlık ekranını açar
+  const requestLevelStart = useCallback(
+    (levelId: number, withTransition: boolean) => {
+      audioEngine.unlock();
+      if (hasAnyConsumableInStock(saveDataRef.current.upgrades)) {
+        audioEngine.playUiClick();
+        setPendingLoadout({ levelId, withTransition });
+        return;
+      }
+      if (withTransition) {
+        launchLevelWithTransition(levelId, []);
+      } else {
+        launchLevel(levelId, []);
+      }
+    },
+    [launchLevel, launchLevelWithTransition],
+  );
+
+  // Hazırlık ekranında onaylandığında seçilen eşyalar envanterden kalıcı olarak 1 adet düşülür (iade yok!)
+  const handleConfirmLoadout = useCallback(
+    (selectedCharms: CharmId[]) => {
+      if (!pendingLoadout) return;
+      const { levelId, withTransition } = pendingLoadout;
+      const { next, consumed } = consumeLoadoutForLevelStart(saveDataRef.current, selectedCharms);
+      saveDataRef.current = next;
+      setSaveData(next);
+      engineRef.current?.syncUpgradesAndWallet(next.upgrades, next.walletGold);
+      setPendingLoadout(null);
+      if (withTransition) {
+        launchLevelWithTransition(levelId, consumed);
+      } else {
+        launchLevel(levelId, consumed);
+      }
+    },
+    [pendingLoadout, launchLevel, launchLevelWithTransition],
+  );
+
+  const handleCancelLoadout = useCallback(() => {
     audioEngine.playUiClick();
-    setSelectedLevel(levelId);
-    setCurrentLevelId(levelId);
-    setResult(null);
-    setPopups([]);
-    setTransitionLevelId(levelId);
+    setPendingLoadout(null);
   }, []);
 
   const handlePause = useCallback(() => {
@@ -483,24 +543,26 @@ export default function App() {
   }, []);
 
   const handleRetryLevel = useCallback(() => {
-    launchLevel(currentLevelId);
-  }, [currentLevelId, launchLevel]);
+    requestLevelStart(currentLevelId, false);
+  }, [currentLevelId, requestLevelStart]);
 
   const handleNextLevel = useCallback(() => {
     const nextId = Math.min(TOTAL_LEVELS, currentLevelId + 1);
     void adManager.maybeShowInterstitialBeforeNextLevel().finally(() => {
-      launchLevelWithTransition(nextId);
+      requestLevelStart(nextId, true);
     });
-  }, [currentLevelId, launchLevelWithTransition]);
+  }, [currentLevelId, requestLevelStart]);
 
   const handleRestartFullRun = useCallback(() => {
-    launchLevelWithTransition(1);
-  }, [launchLevelWithTransition]);
+    requestLevelStart(1, true);
+  }, [requestLevelStart]);
 
   const handleMainMenu = useCallback(() => {
     audioEngine.playUiClick();
     activePointerIdRef.current = null;
     pressedMoveKeysRef.current = { left: false, right: false };
+    pendingRunConsumablesRef.current = [];
+    setPendingLoadout(null);
     setTransitionLevelId(null);
     setTutorialState(null);
     setResult(null);
@@ -515,6 +577,8 @@ export default function App() {
     audioEngine.playUiClick();
     activePointerIdRef.current = null;
     pressedMoveKeysRef.current = { left: false, right: false };
+    pendingRunConsumablesRef.current = [];
+    setPendingLoadout(null);
     setTransitionLevelId(null);
     setResult(null);
     setPopups([]);
@@ -540,8 +604,8 @@ export default function App() {
     pressedMoveKeysRef.current = { left: false, right: false };
     setTutorialState(null);
     setPopups([]);
-    launchLevelWithTransition(saveDataRef.current.unlockedLevel);
-  }, [launchLevelWithTransition]);
+    requestLevelStart(saveDataRef.current.unlockedLevel, true);
+  }, [requestLevelStart]);
 
   // Ayrı Mağaza ekranını herhangi bir yerden aç (Ana Menü, Bölüm Sonu, Oyun Bitti)
   const openShopFrom = useCallback((origin: ShopOrigin) => {
@@ -571,14 +635,14 @@ export default function App() {
     if (shopOrigin === 'LEVEL_CLEAR') {
       const nextId = Math.min(TOTAL_LEVELS, currentLevelId + 1);
       void adManager.maybeShowInterstitialBeforeNextLevel().finally(() => {
-        launchLevelWithTransition(nextId);
+        requestLevelStart(nextId, true);
       });
     } else if (shopOrigin === 'GAME_OVER') {
-      launchLevel(currentLevelId);
+      requestLevelStart(currentLevelId, false);
     } else {
-      launchLevelWithTransition(saveDataRef.current.unlockedLevel);
+      requestLevelStart(saveDataRef.current.unlockedLevel, true);
     }
-  }, [shopOrigin, currentLevelId, launchLevel, launchLevelWithTransition]);
+  }, [shopOrigin, currentLevelId, requestLevelStart]);
 
   // Mağaza satın alma ve kuşanma işlemleri (kalıcı olarak kaydedilir)
   const handleBuyWeapon = useCallback((weaponId: WeaponId) => {
@@ -618,24 +682,13 @@ export default function App() {
   }, []);
 
   const handleBuyCharm = useCallback((charmId: CharmId) => {
-    const charm = SHOP_CHARMS.find((c) => c.id === charmId);
-    if (!charm) return;
+    const charm = getCharmSpec(charmId);
     setSaveData((prev) => {
-      const currentLvl = getCharmLevel(prev.upgrades, charmId);
-      if (currentLvl >= charm.maxLevel) return prev;
-      const cost = getCharmCost(charm, currentLvl);
-      if (prev.walletGold < cost) return prev;
-
+      const { next, purchased } = purchaseConsumableCharm(prev, charmId, charm.cost);
+      if (!purchased) return prev;
       audioEngine.unlock();
       audioEngine.playShopBuy();
-      const nextWallet = prev.walletGold - cost;
-      const nextUpgrades: PlayerUpgrades = {
-        ...prev.upgrades,
-        [charmId]: currentLvl + 1,
-      };
-      const next: SaveData = { ...prev, walletGold: nextWallet, upgrades: nextUpgrades };
-      persistSaveData(next);
-      engineRef.current?.syncUpgradesAndWallet(nextUpgrades, nextWallet);
+      engineRef.current?.syncUpgradesAndWallet(next.upgrades, next.walletGold);
       return next;
     });
   }, []);
@@ -835,7 +888,7 @@ export default function App() {
             adSnapshot={adSnapshot}
             adFeedback={adFeedback}
             onSelectLevel={setSelectedLevel}
-            onStartGame={launchLevelWithTransition}
+            onStartGame={(levelId) => requestLevelStart(levelId, true)}
             onStartTutorial={handleStartTutorial}
             onOpenShop={() => openShopFrom('TITLE')}
             onToggleSound={handleToggleSound}
@@ -924,11 +977,21 @@ export default function App() {
           }
         />
 
+        {/* Bölüm Öncesi Tüketilebilir Eşya Seçim (Hazırlık) Penceresi */}
+        {pendingLoadout !== null && (
+          <LevelLoadoutModal
+            levelId={pendingLoadout.levelId}
+            upgrades={saveData.upgrades}
+            onConfirmStart={handleConfirmLoadout}
+            onCancel={handleCancelLoadout}
+          />
+        )}
+
         {/* Yeni Bölüm Atmosferik Geçiş Perdesi */}
         {transitionLevelId !== null && (
           <ChapterTransition
             levelId={transitionLevelId}
-            onStartGameplay={launchLevel}
+            onStartGameplay={(id) => launchLevel(id, pendingRunConsumablesRef.current)}
             onFinished={() => setTransitionLevelId(null)}
           />
         )}
