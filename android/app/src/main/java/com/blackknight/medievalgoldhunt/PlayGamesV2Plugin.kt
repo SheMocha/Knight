@@ -127,7 +127,7 @@ class PlayGamesV2Plugin : Plugin() {
         try {
             PlayGames.getGamesSignInClient(act).isAuthenticated
                 .addOnCompleteListener { task ->
-                    if (task.isSuccessful && task.result.isAuthenticated) {
+                    if (task.isSuccessful && task.result?.isAuthenticated == true) {
                         fetchCurrentPlayerAndResolve(call)
                     } else {
                         val errMsg = task.exception?.localizedMessage
@@ -180,7 +180,7 @@ class PlayGamesV2Plugin : Plugin() {
         try {
             PlayGames.getGamesSignInClient(act).signIn()
                 .addOnCompleteListener { task ->
-                    if (task.isSuccessful && task.result.isAuthenticated) {
+                    if (task.isSuccessful && task.result?.isAuthenticated == true) {
                         fetchCurrentPlayerAndResolve(call)
                     } else {
                         val errMsg = task.exception?.localizedMessage
@@ -358,10 +358,11 @@ class PlayGamesV2Plugin : Plugin() {
         try {
             PlayGames.getAchievementsClient(act).setStepsImmediate(achId, numSteps)
                 .addOnSuccessListener { unlocked ->
+                    val isUnlocked = unlocked == true
                     val ret = JSObject()
                     ret.put("success", true)
-                    ret.put("unlocked", unlocked)
-                    ret.put("statusCode", if (unlocked) "UNLOCKED" else "PROGRESS_UPDATED")
+                    ret.put("unlocked", isUnlocked)
+                    ret.put("statusCode", if (isUnlocked) "UNLOCKED" else "PROGRESS_UPDATED")
                     ret.put("achievementId", achId)
                     ret.put("steps", numSteps)
                     call.resolve(ret)
