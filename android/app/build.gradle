@@ -3,15 +3,18 @@ apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace "com.blackknight.medievalgoldhunt"
-    compileSdk 35
+    compileSdk = rootProject.ext.compileSdkVersion
 
     defaultConfig {
         applicationId "com.blackknight.medievalgoldhunt"
-        minSdk 23
-        targetSdk 35
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName "1.0.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
     }
 
     buildTypes {
@@ -26,26 +29,32 @@ android {
     }
 
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
     }
 
     kotlinOptions {
-        jvmTarget = '17'
+        jvmTarget = '21'
     }
 }
 
 repositories {
+    flatDir {
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
     google()
     mavenCentral()
 }
 
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
-    implementation "androidx.appcompat:appcompat:1.7.0"
-    implementation "androidx.core:core-ktx:1.13.1"
-    implementation "androidx.activity:activity-ktx:1.9.2"
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.core:core-ktx:$androidxCoreVersion"
+    implementation "androidx.activity:activity-ktx:$androidxActivityVersion"
     implementation project(':capacitor-android')
+    implementation project(':capacitor-cordova-android-plugins')
 
     // Resmi Google Play Games Services Android SDK v2
     implementation "com.google.android.gms:play-services-games-v2:20.1.2"
@@ -55,3 +64,5 @@ dependencies {
     implementation "com.google.android.gms:play-services-ads:23.6.0"
     implementation "com.google.android.ump:user-messaging-platform:3.1.0"
 }
+
+apply from: 'capacitor.build.gradle'

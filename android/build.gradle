@@ -1,15 +1,17 @@
-// Top-level Gradle configuration for Kara Şövalye Android build with Play Games Services v2
+// Top-level Gradle configuration for Kara Şövalye Android build (Capacitor 8 + Play Games v2 + AdMob)
 buildscript {
-    ext.kotlin_version = '1.9.24'
+    ext.kotlin_version = '2.1.10'
     repositories {
         google()
         mavenCentral()
     }
     dependencies {
-        classpath 'com.android.tools.build:gradle:8.5.2'
+        classpath 'com.android.tools.build:gradle:8.13.0'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlin_version"
     }
 }
+
+apply from: "variables.gradle"
 
 allprojects {
     repositories {

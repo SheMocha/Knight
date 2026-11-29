@@ -90,6 +90,7 @@ Bu doküman, Three.js tabanlı **The Black Knight: Orta Çağ Altın Avı** oyun
 - **Doku Önbellekleme:** Tüm kırılabilir nesne (`BreakableCatalog.ts`), özel NPC (`SpecialNpcs.ts`), Boss (`BossSystem.ts`) ve karanlık fantezi çevre dokuları tek seferlik CanvasTexture olarak önbellekte tutulur ve `dispose()` anında tamamen serbest bırakılır.
 - **Nesne Havuzları (Object Pooling):** Parçalanma enkazı (`debrisPool`, 56 slot), etkileşimli efektler (`interactiveFxPool`, 24 slot), Boss tehlike/mermileri (`hazardPool`, 12 slot), kıvılcım ve sikkeler çalışma zamanında yeni GPU bellek tahsisi yapmadan yeniden kullanılır.
 - **UI Performansı:** Oyun içi aktif WebGL sahnesi üstünde (`GameHud.tsx` ve `BossControlsHud.tsx`) `backdrop-blur` kullanılmaz; çoklu dokunuş joystick ve saldırı butonu `pointerId` ile izole edilmiştir.
+- **Android Demo APK Otomasyonu:** `@capacitor/android` ve `@capacitor/cli` (Capacitor 8, Java 21, AGP 8.13, Gradle 8.14.3, `compileSdk 36`) ile Android kaynak/wrapper kurulumu tamamlanmıştır. `.github/workflows/build-demo-apk.yml` iş akışı her `main`/`master` push'unda veya GitHub Actions'tan manuel tetiklendiğinde `app-debug.apk` (`kara-sovalye-demo-apk` artifact) üretir.
 
 ---
 
