@@ -121,13 +121,8 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
         ? `Bölüm ${currentLevelId} Tekrar Dene`
         : `Bölüm ${currentLevelId} Oyna`;
 
-  const bannerPad = adSnapshot.bannerVisible && adSnapshot.bannerHeightPx > 0 ? adSnapshot.bannerHeightPx : 0;
-
   return (
-    <div
-      className="absolute inset-0 z-30 flex flex-col bg-[#120e1b] text-white overflow-hidden"
-      style={bannerPad > 0 ? { paddingBottom: `${bannerPad}px` } : undefined}
-    >
+    <div className="absolute inset-0 z-30 flex flex-col bg-[#120e1b] text-white overflow-hidden">
       {/* Atmosferik Mağaza Üst Afişi */}
       <div className="relative h-36 shrink-0 overflow-hidden border-b-2 border-amber-500/40 bg-[#1c1528]">
         {!bannerError ? (
@@ -245,7 +240,7 @@ export const UpgradeShop: React.FC<UpgradeShopProps> = ({
       )}
 
       {/* Kaydırılabilir Dikey Ürün Listesi */}
-      <div className="flex-1 overflow-y-auto px-4 pb-4 space-y-2.5">
+      <div className="flex-1 min-h-0 overflow-y-auto px-4 pb-5 space-y-2.5">
         {tab === 'weapons'
           ? SHOP_WEAPONS.map((w) => {
               const owned = upgrades.ownedWeapons.includes(w.id);

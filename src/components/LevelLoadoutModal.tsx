@@ -39,14 +39,14 @@ export const LevelLoadoutModal: React.FC<LevelLoadoutModalProps> = ({
 
   return (
     <div
-      className="absolute inset-0 z-40 flex items-end sm:items-center justify-center bg-black/82 p-3 sm:p-4 select-none"
+      className="absolute inset-0 z-40 flex items-end sm:items-center justify-center bg-black/82 p-2.5 sm:p-4 select-none"
       role="dialog"
       aria-modal="true"
       aria-label={`Bölüm ${level.id} hazırlık ve eşya seçimi`}
     >
-      <div className="w-full max-w-[392px] bg-[#161022] border-2 border-amber-400/75 rounded-3xl overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.9)] flex flex-col">
+      <div className="w-full max-w-[392px] max-h-full bg-[#161022] border-2 border-amber-400/75 rounded-3xl overflow-hidden shadow-[0_18px_50px_rgba(0,0,0,0.9)] flex flex-col">
         {/* Üst Başlık */}
-        <div className="px-4 pt-3.5 pb-3 bg-gradient-to-r from-[#241838] via-[#1c132d] to-[#241838] border-b border-amber-500/30 flex items-start justify-between gap-2">
+        <div className="shrink-0 px-4 pt-3.5 pb-3 bg-gradient-to-r from-[#241838] via-[#1c132d] to-[#241838] border-b border-amber-500/30 flex items-start justify-between gap-2">
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <FlaskConical className="w-4 h-4 text-amber-300 shrink-0" />
@@ -76,7 +76,7 @@ export const LevelLoadoutModal: React.FC<LevelLoadoutModalProps> = ({
         </div>
 
         {/* Eşya Seçim Listesi */}
-        <div className="p-3.5 space-y-2">
+        <div className="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-2">
           <p className="text-[11px] text-amber-100/85 leading-snug">
             Bu bölümde kullanmak istediğin iksir veya tılsımları seç (tür başına en fazla 1 adet).
           </p>
@@ -163,7 +163,7 @@ export const LevelLoadoutModal: React.FC<LevelLoadoutModalProps> = ({
         </div>
 
         {/* Alt Aksiyonlar */}
-        <div className="px-3.5 pb-3.5 pt-1 flex items-center gap-2">
+        <div className="shrink-0 px-3.5 pb-3.5 pt-2 border-t border-amber-500/20 flex items-center gap-2">
           <button
             type="button"
             onClick={onCancel}

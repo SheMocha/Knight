@@ -64,6 +64,37 @@ type AdSnapshotListener = (snapshot: AdManagerSnapshot) => void;
 type FullScreenAdAudioCallback = (isAdOpen: boolean) => void;
 
 const AD_STATE_STORAGE_KEY = 'black_knight_ad_manager_state_v1';
+const FALLBACK_ADAPTIVE_BANNER_CSS_PX = 60;
+
+/**
+ * Native Android AdMob eklentisi hem fiziksel piksel (`heightPx`, örn. 3x ekranda 180px)
+ * hem de CSS/dp yüksekliği (`heightDp`, örn. 60dp) döndürür.
+ * WebView CSS düzeninde her zaman `heightDp` (CSS px) kullanılmalıdır; yoksa yüksek DPI
+ * telefonlarda ekran gereksiz yere 3 kat sıkışır.
+ */
+export function resolveBannerCssHeightPx(
+  heightDp?: unknown,
+  heightPx?: unknown,
+  devicePixelRatio?: number,
+): number {
+  const dp = Number(heightDp);
+  if (Number.isFinite(dp) && dp > 0) {
+    return Math.ceil(dp);
+  }
+  const px = Number(heightPx);
+  if (Number.isFinite(px) && px > 0) {
+    const dpr =
+      typeof devicePixelRatio === 'number' && Number.isFinite(devicePixelRatio) && devicePixelRatio > 0
+        ? devicePixelRatio
+        : typeof window !== 'undefined' &&
+            Number.isFinite(window.devicePixelRatio) &&
+            window.devicePixelRatio > 0
+          ? window.devicePixelRatio
+          : 1;
+    return Math.ceil(px / dpr);
+  }
+  return 0;
+}
 
 function getTodayDateKey(nowMs: number): string {
   const d = new Date(nowMs);
@@ -389,8 +420,8 @@ export class AdManager {
     this.nativeListenersBound = true;
 
     await this.bridge.addListener('bannerLoaded', (data) => {
-      const h = Number(data.heightPx) || 0;
-      if (this.bannerVisible) {
+      const h = resolveBannerCssHeightPx(data.heightDp, data.heightPx);
+      if (this.bannerVisible && h > 0) {
         this.bannerHeightPx = h;
         this.emit();
       }
@@ -493,7 +524,9 @@ export class AdManager {
     const res = await this.bridge.showBanner(ids.banner);
     if (res.shown) {
       this.bannerVisible = true;
-      this.bannerHeightPx = res.heightPx ?? this.bannerHeightPx;
+      const cssHeight = resolveBannerCssHeightPx(res.heightDp, res.heightPx);
+      this.bannerHeightPx =
+        cssHeight > 0 ? cssHeight : this.bannerHeightPx || FALLBACK_ADAPTIVE_BANNER_CSS_PX;
     } else {
       this.bannerVisible = false;
       this.bannerHeightPx = 0;

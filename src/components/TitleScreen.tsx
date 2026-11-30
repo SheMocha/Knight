@@ -68,16 +68,12 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   const activeLevelCfg = getLevelConfig(saveData.unlockedLevel);
   const activeWorld = getWorldForLevel(activeLevelCfg.id);
   const equippedWeapon = getWeaponSpec(saveData.upgrades.equippedWeapon);
-  const bannerPad = adSnapshot.bannerVisible && adSnapshot.bannerHeightPx > 0 ? adSnapshot.bannerHeightPx : 0;
   const allowRewardedUi = adFreeManager.shouldAllowRewarded();
 
   return (
-    <div
-      className="absolute inset-0 z-20 flex flex-col justify-between p-4 pointer-events-none bg-gradient-to-b from-[#0b0e18]/92 via-[#0e1320]/75 to-[#090c14]/96"
-      style={bannerPad > 0 ? { paddingBottom: `${bannerPad + 16}px` } : undefined}
-    >
+    <div className="absolute inset-0 z-20 flex flex-col justify-between gap-2 px-4 py-3 overflow-hidden pointer-events-none bg-gradient-to-b from-[#0b0e18]/92 via-[#0e1320]/75 to-[#090c14]/96">
       {/* Üst Yardımcı Çubuk (Dikey Mobil Uyumlu) */}
-      <div className="relative z-10 flex items-center justify-between gap-2 pointer-events-auto">
+      <div className="relative z-10 shrink-0 flex items-center justify-between gap-2 pointer-events-auto">
         <div className="flex items-center gap-2 bg-[#161122]/90 border-2 border-amber-400/60 rounded-xl px-3 py-1.5 shadow-md">
           <Coins className="w-4 h-4 text-yellow-300 shrink-0" />
           <span className="font-medieval text-lg text-yellow-300 leading-none tabular-nums">
@@ -111,10 +107,10 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
       </div>
 
       {/* Dikey Merkez: Başlık + Profesyonel Çizim Kara Şövalye Portresi */}
-      <div className="relative z-10 flex flex-col items-center text-center my-auto gap-3">
+      <div className="relative z-10 flex-1 min-h-0 w-full flex flex-col items-center justify-center text-center gap-2 py-1 overflow-hidden">
         <svg
           viewBox="0 0 540 135"
-          className="w-[min(360px,86vw)] h-auto drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
+          className="w-[min(340px,84vw)] max-h-[88px] shrink-0 h-auto drop-shadow-[0_6px_14px_rgba(0,0,0,0.85)]"
           role="img"
           aria-label="Kara Şövalye: Orta Çağ Altın Avı"
         >
@@ -178,36 +174,38 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           </text>
         </svg>
 
-        {/* Profesyonel El Çizimi Kara Şövalye Vitrini */}
-        <div className="relative w-full max-w-[270px] aspect-[4/4.3] rounded-2xl overflow-hidden border-[3px] border-amber-400/80 shadow-[0_14px_32px_rgba(0,0,0,0.75)] bg-[#191424]">
-          {!heroImgError ? (
-            <img
-              src={HERO_ART_SRC}
-              alt="Kara Şövalye"
-              referrerPolicy="no-referrer"
-              onError={() => setHeroImgError(true)}
-              className="w-full h-full object-cover object-top"
-            />
-          ) : (
-            <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#2b203a] to-[#120d1a] p-4">
-              <Shield className="w-16 h-16 text-amber-400" />
-              <span className="mt-2 font-medieval text-2xl text-amber-300">Kara Şövalye</span>
-            </div>
-          )}
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/92 via-black/60 to-transparent px-3 pt-6 pb-2.5 text-left">
-            <div className="flex items-center justify-between text-xs font-bold text-amber-200">
-              <span>Silah: {equippedWeapon.name}</span>
-              <span className="flex items-center gap-1 tabular-nums text-yellow-300">
-                <Trophy className="w-3.5 h-3.5" />
-                {saveData.unlockedLevel}/{TOTAL_LEVELS}
-              </span>
+        {/* Profesyonel El Çizimi Kara Şövalye Vitrini (Dikey alana göre orantılı küçülür) */}
+        <div className="relative flex-1 min-h-0 w-full flex items-center justify-center">
+          <div className="relative h-full max-h-[255px] max-w-[min(255px,72vw)] aspect-[4/4.3] rounded-2xl overflow-hidden border-[3px] border-amber-400/80 shadow-[0_14px_32px_rgba(0,0,0,0.75)] bg-[#191424]">
+            {!heroImgError ? (
+              <img
+                src={HERO_ART_SRC}
+                alt="Kara Şövalye"
+                referrerPolicy="no-referrer"
+                onError={() => setHeroImgError(true)}
+                className="w-full h-full object-cover object-top"
+              />
+            ) : (
+              <div className="w-full h-full flex flex-col items-center justify-center bg-gradient-to-b from-[#2b203a] to-[#120d1a] p-4">
+                <Shield className="w-16 h-16 text-amber-400" />
+                <span className="mt-2 font-medieval text-2xl text-amber-300">Kara Şövalye</span>
+              </div>
+            )}
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/92 via-black/60 to-transparent px-3 pt-6 pb-2.5 text-left">
+              <div className="flex items-center justify-between text-xs font-bold text-amber-200">
+                <span className="truncate pr-2">Silah: {equippedWeapon.name}</span>
+                <span className="flex items-center gap-1 tabular-nums text-yellow-300 shrink-0">
+                  <Trophy className="w-3.5 h-3.5" />
+                  {saveData.unlockedLevel}/{TOTAL_LEVELS}
+                </span>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
       {/* Alt Dikey Aksiyon Butonları (Oyna · Ayrı Mağaza · Bölüm Seç) */}
-      <div className="relative z-10 flex flex-col gap-2.5 pointer-events-auto">
+      <div className="relative z-10 shrink-0 flex flex-col gap-2 pointer-events-auto">
         <div className="text-center text-xs font-bold text-amber-100/90 tabular-nums">
           <span className="text-sky-300">
             Dünya {activeWorld.id} · {activeWorld.name}
@@ -303,9 +301,9 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
 
       {/* NASIL OYNANIR PENCERESİ */}
       {modal === 'instructions' && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/80 p-3 pointer-events-auto">
-          <div className="arcade-panel w-full max-h-[88%] flex flex-col rounded-2xl p-4 text-white">
-            <div className="flex items-center justify-between pb-3 border-b border-amber-500/30">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/84 p-2.5 pointer-events-auto">
+          <div className="arcade-panel w-full max-h-full flex flex-col rounded-2xl p-4 text-white overflow-hidden">
+            <div className="shrink-0 flex items-center justify-between pb-3 border-b border-amber-500/30">
               <h2 className="font-medieval text-2xl text-amber-300 tracking-wide">
                 Nasıl Oynanır?
               </h2>
@@ -319,7 +317,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </button>
             </div>
 
-            <div className="mt-3 space-y-3 text-xs text-slate-200 overflow-y-auto pr-1 leading-relaxed">
+            <div className="mt-3 flex-1 min-h-0 space-y-3 text-xs text-slate-200 overflow-y-auto pr-1 pb-2 leading-relaxed">
               {/* Özel Altın Tasarımlı EĞİTİM MODU Seçeneği */}
               <div className="relative overflow-hidden rounded-xl border border-amber-400/70 bg-gradient-to-br from-[#2b2011] via-[#1b1523] to-[#110e18] p-3 shadow-[0_8px_24px_rgba(0,0,0,0.55)]">
                 <div className="flex items-center justify-between gap-2 mb-2">
@@ -435,7 +433,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               </div>
             </div>
 
-            <div className="mt-4">
+            <div className="mt-3 shrink-0">
               <button
                 type="button"
                 onClick={() => setModal('none')}

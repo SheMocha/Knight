@@ -847,10 +847,30 @@ export default function App() {
   const isMushroomDizzy =
     screen === 'PLAYING' && hud.screenEffects.some((fx) => fx.kind === 'mushroom_dizzy');
 
+  // Native AdMob banner açıkken tüm ekran ve modallar (Bölümler, Başarımlar, Mağaza, Hazırlık vb.)
+  // otomatik olarak bannerın üstünde kalır; WebGL sahnesi de yeni yüksekliğe göre yeniden boyutlanır.
+  const bannerInsetCssPx =
+    adSnapshot.bannerVisible && adSnapshot.bannerHeightPx > 0
+      ? Math.ceil(adSnapshot.bannerHeightPx) + 4
+      : 0;
+
+  useEffect(() => {
+    const rafId = window.requestAnimationFrame(() => {
+      window.dispatchEvent(new Event('resize'));
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [bannerInsetCssPx]);
+
   return (
-    <div className="w-screen h-[100dvh] bg-[#080b12] flex items-center justify-center overflow-hidden touch-none select-none">
-      {/* Dikey Mobil Oyun Sahnesi (Mobilde %100 tam ekran, geniş ekranda ortalanmış dikey mobil çerçeve) */}
-      <main className="relative w-full max-w-[460px] h-full overflow-hidden bg-[#0e1522] sm:border-x-2 sm:border-amber-500/25 sm:shadow-[0_0_80px_rgba(0,0,0,0.9)]">
+    <div
+      className="w-screen h-[100dvh] bg-[#080b12] flex flex-col items-center overflow-hidden touch-none select-none"
+      style={{
+        paddingTop: 'env(safe-area-inset-top, 0px)',
+        paddingBottom: 'env(safe-area-inset-bottom, 0px)',
+      }}
+    >
+      {/* Dikey Mobil Oyun Sahnesi (Banner açıkken otomatik olarak banner üstüne sığar) */}
+      <main className="relative w-full max-w-[460px] flex-1 min-h-0 overflow-hidden bg-[#0e1522] sm:border-x-2 sm:border-amber-500/25 sm:shadow-[0_0_80px_rgba(0,0,0,0.9)]">
         {/* İzole Three.js WebGL Sahnesi (Mantar sersemliğinde 3 sn komik ekran sallantısı) */}
         <div
           ref={canvasMountRef}
@@ -999,6 +1019,15 @@ export default function App() {
         {/* Sıralı Başarım Kazanma Bildirimi (Oynanışı asla engellemez) */}
         <AchievementToast toast={activeToast} />
       </main>
+
+      {/* Native AdMob Banner Güvenli Rezervasyon Alanı (Tüm ekran ve modalların altını korur) */}
+      {bannerInsetCssPx > 0 && (
+        <div
+          aria-hidden="true"
+          className="w-full shrink-0 bg-[#080b12]"
+          style={{ height: `${bannerInsetCssPx}px` }}
+        />
+      )}
     </div>
   );
 }

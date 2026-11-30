@@ -407,7 +407,7 @@ class AdMobNativePlugin : Plugin() {
                 adView.setAdSize(adSize)
 
                 val container = FrameLayout(act)
-                container.setBackgroundColor(Color.TRANSPARENT)
+                container.setBackgroundColor(Color.parseColor("#080B12"))
                 val containerParams = FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT,
@@ -429,17 +429,22 @@ class AdMobNativePlugin : Plugin() {
 
                 val density = act.resources.displayMetrics.density.coerceAtLeast(1f)
                 lastBannerHeightPx = adSize.getHeightInPixels(act)
-                lastBannerHeightDp = (lastBannerHeightPx / density).toInt()
+                lastBannerHeightDp = kotlin.math.ceil(lastBannerHeightPx / density).toInt()
 
                 adView.adListener = object : AdListener() {
                     override fun onAdLoaded() {
-                        val heightPx = adView.height.takeIf { it > 0 } ?: adSize.getHeightInPixels(act)
-                        lastBannerHeightPx = heightPx
-                        lastBannerHeightDp = (heightPx / density).toInt()
-                        val data = JSObject()
-                        data.put("heightPx", lastBannerHeightPx)
-                        data.put("heightDp", lastBannerHeightDp)
-                        notifyListeners("bannerLoaded", data)
+                        container.post {
+                            val measuredPx = kotlin.math.max(
+                                adView.height,
+                                adSize.getHeightInPixels(act)
+                            )
+                            lastBannerHeightPx = measuredPx
+                            lastBannerHeightDp = kotlin.math.ceil(measuredPx / density).toInt()
+                            val data = JSObject()
+                            data.put("heightPx", lastBannerHeightPx)
+                            data.put("heightDp", lastBannerHeightDp)
+                            notifyListeners("bannerLoaded", data)
+                        }
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {

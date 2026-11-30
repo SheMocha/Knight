@@ -90,9 +90,9 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
 
   return (
     <div className="df-animate-backdrop absolute inset-0 z-40 flex items-center justify-center bg-black/88 p-2.5 pointer-events-auto">
-      <div className="df-panel df-animate-reveal relative w-full h-full max-h-[95%] flex flex-col rounded-2xl text-[#ebe5d9] overflow-hidden border-2 border-amber-500/45">
+      <div className="df-panel df-animate-reveal relative w-full h-full max-h-full flex flex-col rounded-2xl text-[#ebe5d9] overflow-hidden border-2 border-amber-500/45">
         {/* ÜST BAŞLIK */}
-        <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-amber-400/25 bg-[#120d1c]">
+        <div className="shrink-0 flex items-center justify-between gap-2 px-4 py-3 border-b border-amber-400/25 bg-[#120d1c]">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-b from-amber-300 to-amber-600 flex items-center justify-center text-[#1a1004] shadow-md shrink-0">
               <Trophy className="w-5 h-5" />
@@ -133,7 +133,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         </div>
 
         {/* GOOGLE PLAY GAMES BAĞLANTI DURUMU & RESMİ EKRAN BUTONU */}
-        <div className="px-3.5 pt-3 pb-2 space-y-2 bg-[#100b18]/90 border-b border-white/10">
+        <div className="shrink-0 px-3.5 pt-3 pb-2 space-y-2 bg-[#100b18]/90 border-b border-white/10">
           <div
             className={`rounded-xl border px-3 py-2 text-xs ${
               isPlayConnected
@@ -291,7 +291,7 @@ export const AchievementsModal: React.FC<AchievementsModalProps> = ({
         </div>
 
         {/* BAŞARIM KARTLARI LİSTESİ (DİKEY KAYDIRILABİLİR) */}
-        <div className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5">
+        <div className="flex-1 min-h-0 overflow-y-auto px-3.5 pt-3 pb-5 space-y-2.5">
           {filteredItems.map((item) => {
             const unlockedVisually = item.playGamesUnlocked || item.localCriteriaMet;
             const badge = SYNC_BADGE_MAP[item.syncState];

@@ -87,19 +87,19 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
 
   return (
     <div
-      className="df-animate-backdrop absolute inset-0 z-40 flex items-center justify-center bg-black/88 backdrop-blur-[3px] p-3 pointer-events-auto"
+      className="df-animate-backdrop absolute inset-0 z-40 flex items-center justify-center bg-black/88 p-2.5 pointer-events-auto"
       role="dialog"
       aria-modal="true"
       aria-label="60 Bölümlük Sefer ve Dünya İlerlemesi"
     >
-      <div className="df-panel df-animate-reveal relative w-full max-h-[95%] flex flex-col rounded-xl text-[#ebe5d9] overflow-hidden">
+      <div className="df-panel df-animate-reveal relative w-full max-h-full flex flex-col rounded-xl text-[#ebe5d9] overflow-hidden">
         <CornerFiligree className="absolute top-1.5 left-1.5 z-20" />
         <CornerFiligree className="absolute top-1.5 right-1.5 z-20 rotate-90" />
         <CornerFiligree className="absolute bottom-1.5 left-1.5 z-20 -rotate-90" />
         <CornerFiligree className="absolute bottom-1.5 right-1.5 z-20 rotate-180" />
 
         {/* Üst Başlık ve 10 Dünya / 60 Bölüm Genel İlerlemesi */}
-        <div className="relative z-10 px-4 pt-3.5 pb-3 border-b border-[#c69f56]/25 bg-gradient-to-b from-[#1a1c28]/90 to-transparent">
+        <div className="relative z-10 shrink-0 px-4 pt-3.5 pb-3 border-b border-[#c69f56]/25 bg-gradient-to-b from-[#1a1c28]/90 to-transparent">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
               <p className="text-[10px] font-semibold tracking-[0.18em] text-[#c7a362] uppercase">
@@ -270,7 +270,7 @@ export const ChaptersModal: React.FC<ChaptersModalProps> = ({
         </div>
 
         {/* Ana İçerik: Yalnızca Mevcut Bölüm Kartı + Sonraki Kilitli Bölüm Önizlemesi */}
-        <div className="relative z-10 flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5">
+        <div className="relative z-10 flex-1 min-h-0 overflow-y-auto px-4 pt-3.5 pb-5 space-y-3.5">
           {/* 1. MEVCUT OYNANABİLİR BÖLÜM KARTI */}
           <section
             aria-label={`Aktif Bölüm: ${activeLevel.name}`}
