@@ -385,6 +385,9 @@ export interface LevelResult {
   sawKing?: boolean;
 }
 
+export type GraphicsQualityMode = 'auto' | 'low' | 'medium' | 'high';
+export type ResolvedGraphicsTier = 'low' | 'medium' | 'high';
+
 export interface SaveData {
   unlockedLevel: number; // 1..60
   completedLevels: number[]; // Tamamlanan bölüm kimlikleri (kayıtlı ilerleme korunur)
@@ -395,6 +398,7 @@ export interface SaveData {
   upgrades: PlayerUpgrades;
   soundEnabled: boolean;
   tutorialCompleted: boolean;
+  graphicsQuality?: GraphicsQualityMode; // 'auto' | 'low' | 'medium' | 'high'
 }
 
 export type TutorialStage = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8;

@@ -1,8 +1,10 @@
 import React from 'react';
-import { ScreenEffectState } from '../game/types';
+import { getGraphicsProfile } from '../game/graphicsSettings';
+import { ResolvedGraphicsTier, ScreenEffectState } from '../game/types';
 
 interface ScreenFxOverlayProps {
   effects: ScreenEffectState[];
+  graphicsTier?: ResolvedGraphicsTier;
 }
 
 // 28 adet deterministik konumlandırılmış komik tavuk tüyü (tüm ekranı kaplar)
@@ -107,8 +109,25 @@ const FireworkBurstSvg: React.FC<{ color: string; core: string; size: number }> 
   </svg>
 );
 
-export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => {
+export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({
+  effects,
+  graphicsTier = 'high',
+}) => {
   if (!effects || effects.length === 0) return null;
+
+  const fxScale = getGraphicsProfile(graphicsTier).screenFxScale;
+  const pickCount = <T,>(arr: readonly T[], minItems: number): readonly T[] => {
+    if (fxScale >= 0.99) return arr;
+    const count = Math.max(minItems, Math.round(arr.length * fxScale));
+    return arr.slice(0, Math.min(arr.length, count));
+  };
+
+  const activeFeathers = pickCount(FEATHERS, 8);
+  const activeFireworks = pickCount(FIREWORKS, 3);
+  const activeBees = pickCount(BEES, 4);
+  const activeGhosts = pickCount(GHOSTS, 2);
+  const activeEggs = pickCount(EGGS, 3);
+  const activeConfetti = pickCount(CONFETTI, 8);
 
   return (
     <div className="pointer-events-none select-none absolute inset-0 z-[24] overflow-hidden">
@@ -119,7 +138,7 @@ export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => 
         if (fx.kind === 'chicken_feathers') {
           return (
             <div key={fx.id} className="absolute inset-0" style={{ opacity: fadeOut }}>
-              {FEATHERS.map((f, idx) => (
+              {activeFeathers.map((f, idx) => (
                 <div
                   key={idx}
                   className="fx-feather absolute"
@@ -212,7 +231,7 @@ export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => 
         if (fx.kind === 'fireworks') {
           return (
             <div key={fx.id} className="absolute inset-0" style={{ opacity: fadeOut }}>
-              {FIREWORKS.map((fw, idx) => (
+              {activeFireworks.map((fw, idx) => (
                 <div
                   key={idx}
                   className="fx-firework absolute"
@@ -286,7 +305,7 @@ export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => 
         if (fx.kind === 'bee_swarm') {
           return (
             <div key={fx.id} className="absolute inset-0" style={{ opacity: fadeOut }}>
-              {BEES.map((b, idx) => (
+              {activeBees.map((b, idx) => (
                 <div
                   key={idx}
                   className="fx-bee absolute left-0"
@@ -322,7 +341,7 @@ export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => 
                     'radial-gradient(ellipse at center, rgba(0,0,0,0) 45%, rgba(45,212,191,0.28) 100%)',
                 }}
               />
-              {GHOSTS.map((g, idx) => (
+              {activeGhosts.map((g, idx) => (
                 <div
                   key={idx}
                   className="fx-ghost absolute"
@@ -358,7 +377,7 @@ export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => 
         if (fx.kind === 'egg_splat') {
           return (
             <div key={fx.id} className="absolute inset-0" style={{ opacity: fadeOut }}>
-              {EGGS.map((egg, idx) => (
+              {activeEggs.map((egg, idx) => (
                 <div
                   key={idx}
                   className="fx-egg absolute"
@@ -414,7 +433,7 @@ export const ScreenFxOverlay: React.FC<ScreenFxOverlayProps> = ({ effects }) => 
         if (fx.kind === 'gold_confetti') {
           return (
             <div key={fx.id} className="absolute inset-0" style={{ opacity: fadeOut }}>
-              {CONFETTI.map((c, idx) => (
+              {activeConfetti.map((c, idx) => (
                 <div
                   key={idx}
                   className="fx-confetti absolute -top-4 rounded-sm"

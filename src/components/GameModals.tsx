@@ -8,6 +8,7 @@ import {
   Home,
   Play,
   RotateCcw,
+  Settings,
   Skull,
   Store,
   Trophy,
@@ -25,6 +26,7 @@ interface GameModalsProps {
   screen: GameScreen;
   result: LevelResult | null;
   soundEnabled: boolean;
+  graphicsLabel: string;
   adSnapshot: AdManagerSnapshot;
   levelClearRewardClaimed: boolean;
   adFeedback: string | null;
@@ -32,6 +34,7 @@ interface GameModalsProps {
   onRetryLevel: () => void;
   onNextLevel: () => void;
   onOpenShop: () => void;
+  onOpenSettings: () => void;
   onRestartRun: () => void;
   onMainMenu: () => void;
   onToggleSound: () => void;
@@ -72,6 +75,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
   screen,
   result,
   soundEnabled,
+  graphicsLabel,
   adSnapshot,
   levelClearRewardClaimed,
   adFeedback,
@@ -79,6 +83,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
   onRetryLevel,
   onNextLevel,
   onOpenShop,
+  onOpenSettings,
   onRestartRun,
   onMainMenu,
   onToggleSound,
@@ -107,7 +112,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
     <>
       {/* DURAKLATMA MENÜSÜ */}
       {screen === 'PAUSED' && (
-        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/82 backdrop-blur-[2px] p-4">
+        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/86 p-4">
           <div className="df-panel df-animate-reveal relative w-full max-w-xs rounded-xl p-5 text-center text-[#ebe5d9] overflow-hidden">
             <ModalCorner className="absolute top-1.5 left-1.5" />
             <ModalCorner className="absolute top-1.5 right-1.5 rotate-90" />
@@ -143,6 +148,15 @@ export const GameModals: React.FC<GameModalsProps> = ({
 
               <button
                 type="button"
+                onClick={onOpenSettings}
+                className="df-btn-iron w-full py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
+              >
+                <Settings className="w-4 h-4 text-[#d8b163]" />
+                <span>Ayarlar · Grafik: {graphicsLabel}</span>
+              </button>
+
+              <button
+                type="button"
                 onClick={onToggleSound}
                 className="df-btn-iron w-full py-2.5 rounded-lg font-bold text-xs flex items-center justify-center gap-2 cursor-pointer"
               >
@@ -169,7 +183,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
 
       {/* BÖLÜM TAMAMLANDI — ÖZEL DARK FANTASY ZAFER EKRANI */}
       {screen === 'LEVEL_CLEAR' && result && clearedLevel && clearedWorld && (
-        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/88 backdrop-blur-[3px] p-3">
+        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/90 p-3">
           <div className="df-panel df-animate-reveal relative w-full max-w-[390px] max-h-[94%] flex flex-col rounded-xl text-center text-[#ebe5d9] overflow-hidden">
             <ModalCorner className="absolute top-1.5 left-1.5 z-20" />
             <ModalCorner className="absolute top-1.5 right-1.5 z-20 rotate-90" />
@@ -424,7 +438,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
 
       {/* BÜYÜK ZAFER EKRANI (60. Bölüm — Kadim Kızıl Ejderha Yenilince) */}
       {screen === 'VICTORY' && result && clearedLevel && (
-        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/88 backdrop-blur-[3px] p-3">
+        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/90 p-3">
           <div className="df-panel df-animate-reveal relative w-full max-w-[390px] max-h-[94%] flex flex-col rounded-xl text-center text-[#ebe5d9] overflow-hidden">
             <ModalCorner className="absolute top-1.5 left-1.5 z-20" />
             <ModalCorner className="absolute top-1.5 right-1.5 z-20 rotate-90" />
@@ -572,7 +586,7 @@ export const GameModals: React.FC<GameModalsProps> = ({
 
       {/* OYUN BİTTİ: Yasak NPC İhlali / Süre Doldu / Boss Yenilgisi */}
       {screen === 'GAME_OVER' && result && (
-        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/86 backdrop-blur-[2px] p-4">
+        <div className="df-animate-backdrop absolute inset-0 z-30 flex items-center justify-center bg-black/88 p-4">
           <div className="df-panel df-animate-reveal relative w-full max-w-sm rounded-xl p-5 text-center text-[#ebe5d9] overflow-hidden border-[#9e3c3c]/50">
             <ModalCorner className="absolute top-1.5 left-1.5 text-[#b54d4d]/75" />
             <ModalCorner className="absolute top-1.5 right-1.5 rotate-90 text-[#b54d4d]/75" />

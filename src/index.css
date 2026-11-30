@@ -387,23 +387,23 @@
 @keyframes bonusBannerPop {
   0% {
     opacity: 0;
-    transform: translate(-50%, -12px) scale(0.76);
+    transform: translate3d(0, -12px, 0) scale(0.76);
   }
   16% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1.06);
+    transform: translate3d(0, 0, 0) scale(1.06);
   }
   26% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   82% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: translate3d(0, 0, 0) scale(1);
   }
   100% {
     opacity: 0;
-    transform: translate(-50%, -10px) scale(0.95);
+    transform: translate3d(0, -10px, 0) scale(0.95);
   }
 }
 

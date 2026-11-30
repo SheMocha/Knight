@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AchievementToast } from './components/AchievementToast';
 import { ChapterTransition } from './components/ChapterTransition';
 import { GameHud } from './components/GameHud';
 import { GameModals } from './components/GameModals';
 import { LevelLoadoutModal } from './components/LevelLoadoutModal';
+import { SettingsModal } from './components/SettingsModal';
 import { TitleScreen } from './components/TitleScreen';
 import { TutorialOverlay } from './components/TutorialOverlay';
 import { UpgradeShop } from './components/UpgradeShop';
@@ -15,6 +16,12 @@ import {
 import { adManager, AdManagerSnapshot, RewardedPlacement } from './game/ads';
 import { audioEngine } from './game/audio';
 import { BlackKnightEngine } from './game/engine';
+import {
+  detectDeviceHardware,
+  GRAPHICS_PROFILES,
+  resolveGraphicsTier,
+  sanitizeGraphicsQuality,
+} from './game/graphicsSettings';
 import {
   getCharmSpec,
   getWeaponSpec,
@@ -29,14 +36,17 @@ import {
   purchaseConsumableCharm,
   recordLevelResult,
   shouldAutoStartTutorial,
+  updateSavedGraphicsQuality,
 } from './game/storage';
 import {
   CharmId,
   FloatingPopup,
   GameScreen,
+  GraphicsQualityMode,
   HudSnapshot,
   LevelResult,
   PlayerUpgrades,
+  ResolvedGraphicsTier,
   SaveData,
   ShopOrigin,
   TutorialSnapshot,
@@ -74,9 +84,9 @@ const INITIAL_HUD: HudSnapshot = {
   comboTimeLeft: 0,
   comboDuration: 2.2,
   doubleScoreTimeLeft: 0,
-  doubleScoreDuration: 7.0,
+  doubleScoreDuration: 10.0,
   powerSurgeTimeLeft: 0,
-  powerSurgeDuration: 6.5,
+  powerSurgeDuration: 10.0,
   activeBonusBanner: null,
   screenEffects: [],
   quotaMet: false,
@@ -143,6 +153,14 @@ export default function App() {
   const [adSnapshot, setAdSnapshot] = useState<AdManagerSnapshot>(() => adManager.getSnapshot());
   const [adFeedback, setAdFeedback] = useState<string | null>(null);
   const [levelClearRewardClaimed, setLevelClearRewardClaimed] = useState(false);
+
+  const hardwareInfo = useMemo(() => detectDeviceHardware(), []);
+  const activeGraphicsMode: GraphicsQualityMode = sanitizeGraphicsQuality(saveData.graphicsQuality);
+  const [resolvedGraphicsTier, setResolvedGraphicsTier] = useState<ResolvedGraphicsTier>(() =>
+    resolveGraphicsTier(sanitizeGraphicsQuality(saveData.graphicsQuality), hardwareInfo),
+  );
+  const [autoDowngraded, setAutoDowngraded] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   // Google Play Games Services v2 otomatik başlangıç doğrulaması ve başarım abonelikleri
   useEffect(() => {
@@ -286,7 +304,15 @@ export default function App() {
       onAchievementEvent: (event) => {
         achievementManager.recordEvent(event);
       },
-    });
+      onGraphicsTierChange: (tier, wasAutoDowngraded) => {
+        setResolvedGraphicsTier(tier);
+        if (wasAutoDowngraded) {
+          setAutoDowngraded(true);
+        }
+      },
+    }, sanitizeGraphicsQuality(saveDataRef.current.graphicsQuality));
+
+    setResolvedGraphicsTier(engine.getResolvedGraphicsTier());
 
     engine.syncUpgradesAndWallet(saveDataRef.current.upgrades, saveDataRef.current.walletGold);
     engineRef.current = engine;
@@ -448,6 +474,30 @@ export default function App() {
       return next;
     });
   }, []);
+
+  const handleOpenSettings = useCallback(() => {
+    audioEngine.unlock();
+    audioEngine.playUiClick();
+    setSettingsOpen(true);
+  }, []);
+
+  const handleCloseSettings = useCallback(() => {
+    audioEngine.playUiClick();
+    setSettingsOpen(false);
+  }, []);
+
+  const handleChangeGraphicsQuality = useCallback(
+    (mode: GraphicsQualityMode) => {
+      audioEngine.unlock();
+      audioEngine.playUiClick();
+      setAutoDowngraded(false);
+      setSaveData((prev) => updateSavedGraphicsQuality(prev, mode));
+      const nextTier =
+        engineRef.current?.setGraphicsQuality(mode) ?? resolveGraphicsTier(mode, hardwareInfo);
+      setResolvedGraphicsTier(nextTier);
+    },
+    [hardwareInfo],
+  );
 
   // Her yeni bölüm başlangıcında bölüm skoru ve kotası 0'dan başlar;
   // kalıcı mağaza ekipmanı ve altın kesesi korunur.
@@ -911,6 +961,7 @@ export default function App() {
             onStartGame={(levelId) => requestLevelStart(levelId, true)}
             onStartTutorial={handleStartTutorial}
             onOpenShop={() => openShopFrom('TITLE')}
+            onOpenSettings={handleOpenSettings}
             onToggleSound={handleToggleSound}
             onPlayGamesSignIn={handlePlayGamesSignIn}
             onPlayGamesRefresh={handlePlayGamesRefresh}
@@ -941,6 +992,7 @@ export default function App() {
             hud={hud}
             popups={popups}
             soundEnabled={saveData.soundEnabled}
+            graphicsTier={resolvedGraphicsTier}
             onPause={handlePause}
             onToggleSound={handleToggleSound}
             onFinishEarly={handleFinishEarly}
@@ -974,6 +1026,7 @@ export default function App() {
           screen={screen}
           result={result}
           soundEnabled={saveData.soundEnabled}
+          graphicsLabel={GRAPHICS_PROFILES[resolvedGraphicsTier].label}
           adSnapshot={adSnapshot}
           levelClearRewardClaimed={levelClearRewardClaimed}
           adFeedback={adFeedback}
@@ -989,6 +1042,7 @@ export default function App() {
                   : 'TITLE',
             )
           }
+          onOpenSettings={handleOpenSettings}
           onRestartRun={handleRestartFullRun}
           onMainMenu={handleMainMenu}
           onToggleSound={handleToggleSound}
@@ -1004,6 +1058,21 @@ export default function App() {
             upgrades={saveData.upgrades}
             onConfirmStart={handleConfirmLoadout}
             onCancel={handleCancelLoadout}
+          />
+        )}
+
+        {/* Ayarlar Penceresi (Grafik Kalitesi & Ses) */}
+        {settingsOpen && (
+          <SettingsModal
+            graphicsQuality={activeGraphicsMode}
+            resolvedGraphicsTier={resolvedGraphicsTier}
+            hardwareInfo={hardwareInfo}
+            autoDowngraded={autoDowngraded}
+            soundEnabled={saveData.soundEnabled}
+            onChangeGraphicsQuality={handleChangeGraphicsQuality}
+            onToggleSound={handleToggleSound}
+            onOpenPrivacyOptions={screen === 'TITLE' ? handleOpenPrivacyOptions : undefined}
+            onClose={handleCloseSettings}
           />
         )}
 

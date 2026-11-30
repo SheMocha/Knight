@@ -6,6 +6,7 @@ import {
   Coins,
   GraduationCap,
   Play,
+  Settings,
   Shield,
   ShieldCheck,
   Skull,
@@ -35,6 +36,7 @@ interface TitleScreenProps {
   onStartGame: (levelId: number) => void;
   onStartTutorial: () => void;
   onOpenShop: () => void;
+  onOpenSettings: () => void;
   onToggleSound: () => void;
   onPlayGamesSignIn: () => void;
   onPlayGamesRefresh: () => void;
@@ -55,6 +57,7 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
   onStartGame,
   onStartTutorial,
   onOpenShop,
+  onOpenSettings,
   onToggleSound,
   onPlayGamesSignIn,
   onPlayGamesRefresh,
@@ -82,14 +85,23 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
           <span className="text-[11px] font-bold text-amber-200/80">Altın</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => setModal('instructions')}
-            className="arcade-btn-dark flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap"
+            className="arcade-btn-dark flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-bold cursor-pointer whitespace-nowrap"
           >
             <BookOpen className="w-4 h-4 text-amber-300" />
             <span>Nasıl Oynanır</span>
+          </button>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Ayarlar"
+            title="Ayarlar (Grafik & Ses)"
+            className="arcade-btn-dark flex items-center justify-center w-9 h-9 rounded-xl cursor-pointer shrink-0"
+          >
+            <Settings className="w-4 h-4 text-amber-300" />
           </button>
           <button
             type="button"

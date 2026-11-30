@@ -32,8 +32,18 @@ import {
   createMistBandTex,
   createMountainLayerTex,
   createRoadsideLanternAndRocks,
+  disposeDarkFantasyWorldCache,
   getDarkFantasyPalette,
+  setDarkFantasyTextureScale,
 } from './DarkFantasyWorld';
+import {
+  detectDeviceHardware,
+  DeviceHardwareInfo,
+  getGraphicsProfile,
+  GraphicsProfile,
+  resolveGraphicsTier,
+  stepDownGraphicsTier,
+} from './graphicsSettings';
 import {
   createInitialUpgrades,
   getChargeRate,
@@ -74,11 +84,13 @@ import {
   EnemyKind,
   FloatingPopup,
   GameScreen,
+  GraphicsQualityMode,
   HudSnapshot,
   KnightAnimState,
   LevelConfig,
   LevelResult,
   PlayerUpgrades,
+  ResolvedGraphicsTier,
   ScreenEffectKind,
   ScreenEffectState,
   SpecialNpcKind,
@@ -234,6 +246,7 @@ export interface EngineCallbacks {
   onTutorialUpdate?: (snapshot: TutorialSnapshot) => void;
   onTutorialComplete?: () => void;
   onAchievementEvent?: (event: GameplayAchievementEvent) => void;
+  onGraphicsTierChange?: (tier: ResolvedGraphicsTier, autoDowngraded: boolean) => void;
 }
 
 const PORTRAIT_VIEW_WIDTH = 10.6;
@@ -243,8 +256,8 @@ const PIG_DURATION = 3.0;
 const PARALLAX_SPAN = 44;
 // Kısa ve heyecanlı kombo penceresi: yeni hedefe hızla vurulmazsa kombo sıfırlanır
 const COMBO_DECAY_DURATION = 2.2;
-const DOUBLE_SCORE_DURATION = 7.0;
-const POWER_SURGE_DURATION = 6.5;
+const DOUBLE_SCORE_DURATION = 10.0;
+const POWER_SURGE_DURATION = 10.0;
 const BONUS_BANNER_DURATION = 1.45;
 const ALL_BONUS_KINDS: BonusKind[] = ['gold_rush', 'double_score', 'power_surge', 'extra_points'];
 
@@ -267,13 +280,23 @@ function detectSoftwareGl(): boolean {
 export class BlackKnightEngine {
   private container: HTMLElement;
   private callbacks: EngineCallbacks;
+  private hardwareInfo: DeviceHardwareInfo;
+  private graphicsQualityMode: GraphicsQualityMode;
+  private graphicsProfile: GraphicsProfile;
   private isSoftwareGl: boolean;
   private renderer: THREE.WebGLRenderer;
   private scene: THREE.Scene;
   private camera: THREE.OrthographicCamera;
   private mats: MaterialBank;
+  private sharedMatSet = new Set<THREE.Material>();
   private envTex: THREE.Texture | null = null;
   private maxAnisotropy = 1;
+
+  // Dinamik FPS koruma sayacı (Otomatik modda düşük FPS algılanırsa kademeli düşüş)
+  private fpsSampleFrames = 0;
+  private fpsSampleElapsed = 0;
+  private fpsLowWindows = 0;
+  private fpsWarmupRemaining = 2.0;
 
   // World groups
   private worldGroup = new THREE.Group();
@@ -288,6 +311,7 @@ export class BlackKnightEngine {
   private torchFlames: THREE.Mesh[] = [];
   private lanternGlows: THREE.Mesh[] = [];
   private lightShafts: THREE.Mesh[] = [];
+  private atmosphereMeshes: THREE.Object3D[] = [];
   private parallaxItems: ParallaxItem[] = [];
   private lastCoinSoundTime = 0;
 
@@ -466,22 +490,44 @@ export class BlackKnightEngine {
   private onContextLostBound: (e: Event) => void;
   private onContextRestoredBound: () => void;
 
-  constructor(container: HTMLElement, callbacks: EngineCallbacks) {
+  constructor(
+    container: HTMLElement,
+    callbacks: EngineCallbacks,
+    initialGraphicsQuality: GraphicsQualityMode = 'auto',
+  ) {
     this.container = container;
     this.callbacks = callbacks;
-    this.isSoftwareGl = detectSoftwareGl();
+    this.hardwareInfo = detectDeviceHardware();
+    this.isSoftwareGl = this.hardwareInfo.isSoftwareGl || detectSoftwareGl();
+    this.graphicsQualityMode = initialGraphicsQuality;
+    this.graphicsProfile = getGraphicsProfile(
+      resolveGraphicsTier(this.graphicsQualityMode, this.hardwareInfo),
+    );
+    setDarkFantasyTextureScale(this.graphicsProfile.textureScale);
 
     this.renderer = new THREE.WebGLRenderer({
-      antialias: !this.isSoftwareGl,
+      antialias: !this.isSoftwareGl && this.graphicsProfile.antialias,
       powerPreference: 'high-performance',
     });
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.04;
-    this.renderer.setPixelRatio(this.isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
-    this.renderer.shadowMap.enabled = !this.isSoftwareGl;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this.maxAnisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy());
+    this.renderer.toneMapping =
+      this.graphicsProfile.toneMapping === 'aces'
+        ? THREE.ACESFilmicToneMapping
+        : THREE.NoToneMapping;
+    this.renderer.toneMappingExposure = this.baseExposure;
+    this.renderer.setPixelRatio(
+      this.isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, this.graphicsProfile.pixelRatioCap),
+    );
+    this.renderer.shadowMap.enabled =
+      !this.isSoftwareGl && this.graphicsProfile.shadowsEnabled;
+    this.renderer.shadowMap.type =
+      this.graphicsProfile.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.maxAnisotropy = Math.min(
+      this.graphicsProfile.maxAnisotropy,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
 
     this.renderer.domElement.style.display = 'block';
     this.renderer.domElement.style.width = '100%';
@@ -491,10 +537,11 @@ export class BlackKnightEngine {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x101824);
 
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
-    this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-    this.scene.environment = this.envTex;
-    pmrem.dispose();
+    if (this.graphicsProfile.useEnvMap) {
+      this.scene.environment = this.ensureEnvTex();
+    } else {
+      this.scene.environment = null;
+    }
 
     const width = Math.max(1, container.clientWidth || window.innerWidth);
     const height = Math.max(1, container.clientHeight || window.innerHeight);
@@ -503,13 +550,18 @@ export class BlackKnightEngine {
     this.renderer.setSize(width, height, false);
 
     // Karanlık fantastik ay ışığı + sıcak fener ışık dengesi
-    this.hemiLight = new THREE.HemisphereLight(0xa8c8f0, 0x222938, this.baseHemiIntensity);
+    this.hemiLight = new THREE.HemisphereLight(
+      0xa8c8f0,
+      0x222938,
+      this.getEffectiveHemiIntensity(),
+    );
     this.scene.add(this.hemiLight);
 
     this.keyLight = new THREE.DirectionalLight(0xe8f0ff, this.baseKeyIntensity);
     this.keyLight.position.set(12, 24, 18);
-    this.keyLight.castShadow = !this.isSoftwareGl;
-    this.keyLight.shadow.mapSize.set(1024, 1024);
+    this.keyLight.castShadow = !this.isSoftwareGl && this.graphicsProfile.shadowsEnabled;
+    const shadowSize = Math.max(256, this.graphicsProfile.shadowMapSize || 512);
+    this.keyLight.shadow.mapSize.set(shadowSize, shadowSize);
     this.keyLight.shadow.camera.left = -18;
     this.keyLight.shadow.camera.right = 18;
     this.keyLight.shadow.camera.top = 12;
@@ -523,6 +575,7 @@ export class BlackKnightEngine {
     this.scene.add(this.rimLight);
 
     this.mats = createMaterialBank(this.maxAnisotropy);
+    this.collectSharedMaterials();
     this.scene.add(this.worldGroup);
 
     const knightShadow = createContactShadow(this.mats, 2.55, 1.12);
@@ -558,7 +611,7 @@ export class BlackKnightEngine {
     this.initPools();
     this.loadLevel(1, 'TITLE', 0, this.upgrades);
 
-    if (!this.isSoftwareGl) {
+    if (!this.isSoftwareGl && this.graphicsProfile.tier !== 'low') {
       this.renderer.compile(this.scene, this.camera);
     }
 
@@ -571,6 +624,137 @@ export class BlackKnightEngine {
 
     this.lastTimestamp = performance.now();
     this.scheduleNextFrame();
+  }
+
+  private collectSharedMaterials(): void {
+    this.sharedMatSet.clear();
+    const values = Object.values(this.mats) as unknown[];
+    for (const val of values) {
+      if (val instanceof THREE.Material) {
+        this.sharedMatSet.add(val);
+      } else if (Array.isArray(val)) {
+        for (const item of val) {
+          if (item instanceof THREE.Material) {
+            this.sharedMatSet.add(item);
+          }
+        }
+      }
+    }
+  }
+
+  private ensureEnvTex(): THREE.Texture {
+    if (!this.envTex) {
+      const pmrem = new THREE.PMREMGenerator(this.renderer);
+      this.envTex = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+      pmrem.dispose();
+    }
+    return this.envTex;
+  }
+
+  private getEffectiveHemiIntensity(): number {
+    // Düşük profilde IBL (RoomEnvironment) kapalı olduğundan sahne canlılığını korumak için hafif dolgu ışığı eklenir
+    return this.graphicsProfile.useEnvMap
+      ? this.baseHemiIntensity
+      : this.baseHemiIntensity * 1.26;
+  }
+
+  private applyAtmosphereVisibility(): void {
+    const show = this.graphicsProfile.enableAtmosphereLayers;
+    for (let i = 0; i < this.atmosphereMeshes.length; i++) {
+      this.atmosphereMeshes[i].visible = show;
+    }
+  }
+
+  private applyAmbientMoteBudget(): void {
+    const ratio = this.graphicsProfile.ambientMoteRatio;
+    const totalLeaves = this.ambientMotes.filter((m) => m.isLeaf).length;
+    const totalFireflies = this.ambientMotes.length - totalLeaves;
+    const allowedLeaves = this.level.isInterior ? 0 : Math.round(totalLeaves * ratio);
+    const allowedFireflies = Math.round(totalFireflies * ratio);
+    let leafSeen = 0;
+    let fireflySeen = 0;
+    for (const mote of this.ambientMotes) {
+      if (mote.isLeaf) {
+        mote.mesh.visible = leafSeen < allowedLeaves;
+        leafSeen++;
+      } else {
+        mote.mesh.visible = fireflySeen < allowedFireflies;
+        fireflySeen++;
+      }
+    }
+  }
+
+  private applyGraphicsProfileLive(
+    nextTier: ResolvedGraphicsTier,
+    clearTextureCacheIfScaleChanged: boolean,
+  ): void {
+    const prevScale = this.graphicsProfile.textureScale;
+    this.graphicsProfile = getGraphicsProfile(nextTier);
+    setDarkFantasyTextureScale(this.graphicsProfile.textureScale);
+
+    this.maxAnisotropy = Math.min(
+      this.graphicsProfile.maxAnisotropy,
+      this.renderer.capabilities.getMaxAnisotropy(),
+    );
+
+    const targetRatio = this.isSoftwareGl
+      ? 1
+      : Math.min(window.devicePixelRatio || 1, this.graphicsProfile.pixelRatioCap);
+    this.renderer.setPixelRatio(targetRatio);
+    this.renderer.toneMapping =
+      this.graphicsProfile.toneMapping === 'aces'
+        ? THREE.ACESFilmicToneMapping
+        : THREE.NoToneMapping;
+
+    const enableShadows = !this.isSoftwareGl && this.graphicsProfile.shadowsEnabled;
+    this.renderer.shadowMap.enabled = enableShadows;
+    this.renderer.shadowMap.type =
+      this.graphicsProfile.tier === 'high' ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
+    this.keyLight.castShadow = enableShadows;
+
+    if (enableShadows && this.graphicsProfile.shadowMapSize > 0) {
+      const targetSize = this.graphicsProfile.shadowMapSize;
+      if (this.keyLight.shadow.mapSize.x !== targetSize) {
+        if (this.keyLight.shadow.map) {
+          this.keyLight.shadow.map.dispose();
+          this.keyLight.shadow.map = null;
+        }
+        this.keyLight.shadow.mapSize.set(targetSize, targetSize);
+      }
+      this.renderer.shadowMap.needsUpdate = true;
+    } else if (this.keyLight.shadow.map) {
+      this.keyLight.shadow.map.dispose();
+      this.keyLight.shadow.map = null;
+    }
+
+    this.scene.environment = this.graphicsProfile.useEnvMap ? this.ensureEnvTex() : null;
+    const envLightFactor = Math.max(0.02, 1 - this.victoryEnvDim * 0.98);
+    this.hemiLight.intensity = this.getEffectiveHemiIntensity() * envLightFactor;
+
+    this.applyAtmosphereVisibility();
+    this.applyAmbientMoteBudget();
+
+    if (clearTextureCacheIfScaleChanged && prevScale !== this.graphicsProfile.textureScale) {
+      disposeDarkFantasyWorldCache();
+    }
+
+    this.handleResize();
+  }
+
+  public setGraphicsQuality(mode: GraphicsQualityMode): ResolvedGraphicsTier {
+    this.graphicsQualityMode = mode;
+    this.fpsSampleFrames = 0;
+    this.fpsSampleElapsed = 0;
+    this.fpsLowWindows = 0;
+    this.fpsWarmupRemaining = 2.0;
+
+    const nextTier = resolveGraphicsTier(mode, this.hardwareInfo, null);
+    this.applyGraphicsProfileLive(nextTier, true);
+    return nextTier;
+  }
+
+  public getResolvedGraphicsTier(): ResolvedGraphicsTier {
+    return this.graphicsProfile.tier;
   }
 
   private updateCameraProjection(width: number, height: number): void {
@@ -953,6 +1137,33 @@ export class BlackKnightEngine {
   }
 
   private clearGroup(group: THREE.Group): void {
+    const disposedGeos = new Set<THREE.BufferGeometry>();
+    const disposedMats = new Set<THREE.Material>();
+    const disposedTexs = new Set<THREE.Texture>();
+
+    group.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) return;
+      if (obj.geometry && !disposedGeos.has(obj.geometry)) {
+        disposedGeos.add(obj.geometry);
+        obj.geometry.dispose();
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if (!mat || this.sharedMatSet.has(mat) || disposedMats.has(mat)) continue;
+        disposedMats.add(mat);
+        const mapTex = (mat as { map?: unknown }).map;
+        if (
+          mapTex instanceof THREE.Texture &&
+          !mapTex.userData?.shared &&
+          !disposedTexs.has(mapTex)
+        ) {
+          disposedTexs.add(mapTex);
+          mapTex.dispose();
+        }
+        mat.dispose();
+      }
+    });
+
     while (group.children.length > 0) {
       group.remove(group.children[0]);
     }
@@ -973,12 +1184,16 @@ export class BlackKnightEngine {
       targetScreen === 'PLAYING' ? Array.from(new Set<CharmId>(activeConsumables)) : [];
     this.levelEnding = false;
     this.quotaAnnounced = false;
+    this.fpsSampleFrames = 0;
+    this.fpsSampleElapsed = 0;
+    this.fpsWarmupRemaining = 2.0;
 
     this.clearGroup(this.worldGroup);
     this.parallaxItems = [];
     this.torchFlames = [];
     this.lanternGlows = [];
     this.lightShafts = [];
+    this.atmosphereMeshes = [];
 
     for (const t of this.targets) this.scene.remove(t.mesh);
     for (const p of this.pickups) this.scene.remove(p.mesh);
@@ -1135,13 +1350,12 @@ export class BlackKnightEngine {
     for (const mote of this.ambientMotes) {
       const mat = mote.mesh.material as THREE.MeshBasicMaterial;
       if (mote.isLeaf) {
-        mote.mesh.visible = !this.level.isInterior;
         mat.color.setHex(leafHex);
       } else {
-        mote.mesh.visible = true;
         mat.color.setHex(fireflyHex);
       }
     }
+    this.applyAmbientMoteBudget();
 
     this.buildInfiniteParallaxWorld();
     if (targetScreen === 'PLAYING' && this.level.isBossLevel && this.level.boss) {
@@ -1274,6 +1488,7 @@ export class BlackKnightEngine {
         shaft.rotation.z = -0.22;
         addParallax(shaft, 0.36);
         this.lightShafts.push(shaft);
+        this.atmosphereMeshes.push(shaft);
       }
 
       for (let i = 0; i < 4; i++) {
@@ -1281,7 +1496,10 @@ export class BlackKnightEngine {
         const lantern = createRoadsideLanternAndRocks(lvl.theme, true, this.maxAnisotropy);
         lantern.group.position.set(x, 0, -2.25);
         addParallax(lantern.group, 1.0);
-        if (lantern.glowMesh) this.lanternGlows.push(lantern.glowMesh);
+        if (lantern.glowMesh) {
+          this.lanternGlows.push(lantern.glowMesh);
+          this.atmosphereMeshes.push(lantern.glowMesh);
+        }
       }
 
       for (let i = 0; i < 3; i++) {
@@ -1297,7 +1515,9 @@ export class BlackKnightEngine {
         );
         mist.position.set(x, 0.9, -1.7);
         addParallax(mist, 0.68);
+        this.atmosphereMeshes.push(mist);
       }
+      this.applyAtmosphereVisibility();
       return;
     }
 
@@ -1341,6 +1561,7 @@ export class BlackKnightEngine {
     );
     midMistPlane.position.set(0, 2.0, -8.2);
     this.worldGroup.add(midMistPlane);
+    this.atmosphereMeshes.push(midMistPlane);
 
     // Katman D: Ağaç tepelerinden süzülen çapraz ay ışığı hüzmeleri
     for (let i = 0; i < 4; i++) {
@@ -1357,6 +1578,7 @@ export class BlackKnightEngine {
       shaft.rotation.z = -0.24;
       addParallax(shaft, 0.34);
       this.lightShafts.push(shaft);
+      this.atmosphereMeshes.push(shaft);
     }
 
     // Katman E: El boyaması budaklı kadim ağaçlar ve gotik yapılar
@@ -1409,6 +1631,7 @@ export class BlackKnightEngine {
       addParallax(prop.group, 1.0);
       if (prop.glowMesh) {
         this.lanternGlows.push(prop.glowMesh);
+        this.atmosphereMeshes.push(prop.glowMesh);
       }
     }
 
@@ -1426,7 +1649,10 @@ export class BlackKnightEngine {
       );
       nearMist.position.set(x, 0.82, -1.55);
       addParallax(nearMist, 0.72);
+      this.atmosphereMeshes.push(nearMist);
     }
+
+    this.applyAtmosphereVisibility();
   }
 
   private spawnRoadTarget(spawnX: number): number {
@@ -1716,9 +1942,10 @@ export class BlackKnightEngine {
       );
     }
 
-    // Düşen toplam altın miktarını birebir koruyarak 4-15 adet gösterişli sikkeye böler
+    // Düşen toplam altın miktarını birebir koruyarak kalite profiline göre 3-15 sikkeye böler
+    const maxCoins = Math.max(3, this.graphicsProfile.maxCoinsPerBurst);
     const desiredCoins = Math.round(3 + totalGold * 0.16);
-    const coinCount = Math.max(1, Math.min(15, remaining, Math.max(4, desiredCoins)));
+    const coinCount = Math.max(1, Math.min(maxCoins, remaining, Math.max(3, desiredCoins)));
 
     if (remaining > 0) {
       const baseVal = Math.floor(remaining / coinCount);
@@ -1782,6 +2009,9 @@ export class BlackKnightEngine {
   }
 
   private spawnParticles(x: number, y: number, count: number, colorHex: number, speed = 7): void {
+    const scale = this.graphicsProfile.particleScale;
+    if (scale < 0.5 && count <= 2) return;
+    const targetCount = Math.max(1, Math.round(count * scale));
     let spawned = 0;
     for (const pt of this.particles) {
       if (pt.active) continue;
@@ -1798,11 +2028,14 @@ export class BlackKnightEngine {
       (pt.mesh.material as THREE.MeshBasicMaterial).color.setHex(colorHex);
       pt.mesh.visible = true;
       spawned++;
-      if (spawned >= count) break;
+      if (spawned >= targetCount) break;
     }
   }
 
   private spawnDustPuff(x: number, y: number, count = 3): void {
+    if (this.graphicsProfile.tier === 'low') return;
+    const targetCount =
+      this.graphicsProfile.tier === 'medium' ? Math.max(1, Math.round(count * 0.5)) : count;
     let spawned = 0;
     for (const pt of this.particles) {
       if (pt.active) continue;
@@ -1821,7 +2054,7 @@ export class BlackKnightEngine {
       );
       pt.mesh.visible = true;
       spawned++;
-      if (spawned >= count) break;
+      if (spawned >= targetCount) break;
     }
   }
 
@@ -1847,7 +2080,10 @@ export class BlackKnightEngine {
     scale = 1,
   ): void {
     _projVec.set(worldX, worldY, 0.5).project(this.camera);
-    const screenX = Math.max(10, Math.min(90, (_projVec.x * 0.5 + 0.5) * 100));
+    const approxHalfWidthPct = Math.min(44, Math.max(12, text.length * 1.35 * scale + 4));
+    const minX = Math.min(50, approxHalfWidthPct);
+    const maxX = Math.max(50, 100 - approxHalfWidthPct);
+    const screenX = Math.max(minX, Math.min(maxX, (_projVec.x * 0.5 + 0.5) * 100));
     const screenY = Math.max(14, Math.min(80, (-_projVec.y * 0.5 + 0.5) * 100));
     this.callbacks.onPopup({
       id: this.nextPopupId++,
@@ -1898,6 +2134,13 @@ export class BlackKnightEngine {
     const now = performance.now();
     const rawDt = (now - this.lastTimestamp) / 1000;
     this.lastTimestamp = now;
+
+    // Tamamen opak Mağaza ekranında GPU/CPU'yu dinlendir (düşük segment cihazlarda ısınmayı önler)
+    if (this.screen === 'SHOP' && !this.victoryCinematic.isActive()) {
+      this.frameId = window.setTimeout(() => this.tick(), 120);
+      return;
+    }
+
     const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
     if (this.victoryCinematic.isActive()) {
@@ -1906,6 +2149,7 @@ export class BlackKnightEngine {
       this.updateTitleAttract(dt);
     } else if (this.screen === 'PLAYING') {
       this.updateGameplay(dt);
+      this.sampleRuntimeFpsGuard(rawDt);
     } else if (this.screen === 'TUTORIAL') {
       this.updateTutorial(dt);
     } else {
@@ -1916,6 +2160,45 @@ export class BlackKnightEngine {
     this.updateCameraShake(dt);
     this.renderer.render(this.scene, this.camera);
     this.scheduleNextFrame();
+  }
+
+  private sampleRuntimeFpsGuard(rawDt: number): void {
+    if (
+      this.graphicsQualityMode !== 'auto' ||
+      this.isSoftwareGl ||
+      this.graphicsProfile.tier === 'low' ||
+      rawDt <= 0 ||
+      rawDt > 0.5
+    ) {
+      return;
+    }
+
+    if (this.fpsWarmupRemaining > 0) {
+      this.fpsWarmupRemaining -= rawDt;
+      return;
+    }
+
+    this.fpsSampleFrames += 1;
+    this.fpsSampleElapsed += rawDt;
+    if (this.fpsSampleElapsed < 2.5) return;
+
+    const avgFps = this.fpsSampleFrames / this.fpsSampleElapsed;
+    this.fpsSampleFrames = 0;
+    this.fpsSampleElapsed = 0;
+
+    if (avgFps < 27) {
+      this.fpsLowWindows += 1;
+      if (this.fpsLowWindows >= 2) {
+        this.fpsLowWindows = 0;
+        const nextTier = stepDownGraphicsTier(this.graphicsProfile.tier);
+        if (nextTier !== this.graphicsProfile.tier) {
+          this.applyGraphicsProfileLive(nextTier, true);
+          this.callbacks.onGraphicsTierChange?.(nextTier, true);
+        }
+      }
+    } else {
+      this.fpsLowWindows = 0;
+    }
   }
 
   private scrollWorld(dt: number): void {
@@ -1933,7 +2216,7 @@ export class BlackKnightEngine {
     if (this.forestTexture) {
       this.forestTexture.offset.x = (this.forestTexture.offset.x + speed * dt * 0.028) % 1;
     }
-    if (this.mistTexture) {
+    if (this.mistTexture && this.graphicsProfile.enableAtmosphereLayers) {
       this.mistTexture.offset.x = (this.mistTexture.offset.x + speed * dt * 0.042) % 1;
     }
 
@@ -1946,21 +2229,23 @@ export class BlackKnightEngine {
       flame.scale.set(1 + (pulse - 1) * 0.4, pulse, 1);
     }
 
-    const envLightScale = Math.max(0, 1 - this.victoryEnvDim);
-    for (let i = 0; i < this.lanternGlows.length; i++) {
-      const glow = this.lanternGlows[i];
-      const flicker =
-        0.56 +
-        Math.sin(this.elapsed * 7.5 + i * 1.9) * 0.1 +
-        Math.cos(this.elapsed * 15.2 + i * 2.7) * 0.05;
-      glow.scale.setScalar(0.95 + (flicker - 0.56) * 0.8);
-      (glow.material as THREE.MeshBasicMaterial).opacity = flicker * envLightScale;
-    }
+    if (this.graphicsProfile.enableAtmosphereLayers) {
+      const envLightScale = Math.max(0, 1 - this.victoryEnvDim);
+      for (let i = 0; i < this.lanternGlows.length; i++) {
+        const glow = this.lanternGlows[i];
+        const flicker =
+          0.56 +
+          Math.sin(this.elapsed * 7.5 + i * 1.9) * 0.1 +
+          Math.cos(this.elapsed * 15.2 + i * 2.7) * 0.05;
+        glow.scale.setScalar(0.95 + (flicker - 0.56) * 0.8);
+        (glow.material as THREE.MeshBasicMaterial).opacity = flicker * envLightScale;
+      }
 
-    for (let i = 0; i < this.lightShafts.length; i++) {
-      const shaft = this.lightShafts[i];
-      const shimmer = 0.3 + Math.sin(this.elapsed * 1.6 + i * 1.4) * 0.09;
-      (shaft.material as THREE.MeshBasicMaterial).opacity = shimmer * envLightScale;
+      for (let i = 0; i < this.lightShafts.length; i++) {
+        const shaft = this.lightShafts[i];
+        const shimmer = 0.3 + Math.sin(this.elapsed * 1.6 + i * 1.4) * 0.09;
+        (shaft.material as THREE.MeshBasicMaterial).opacity = shimmer * envLightScale;
+      }
     }
 
     for (const item of this.parallaxItems) {
@@ -2215,7 +2500,7 @@ export class BlackKnightEngine {
       this.updateParticlesAndFx(dt);
 
       this.hudEmitAccum += dt;
-      if (this.hudEmitAccum >= 0.045) {
+      if (this.hudEmitAccum >= this.graphicsProfile.hudEmitInterval) {
         this.hudEmitAccum = 0;
         this.emitHud();
       }
@@ -2319,7 +2604,7 @@ export class BlackKnightEngine {
     }
 
     this.hudEmitAccum += dt;
-    if (this.hudEmitAccum >= 0.045) {
+    if (this.hudEmitAccum >= this.graphicsProfile.hudEmitInterval) {
       this.hudEmitAccum = 0;
       this.emitHud();
     }
@@ -3512,7 +3797,8 @@ export class BlackKnightEngine {
   ): void {
     const spec = getBreakableSpec(kind);
     const colors = spec.shatterColors;
-    const count = spec.isSpecialInteractive ? 14 : 11;
+    const rawCount = spec.isSpecialInteractive ? 14 : 11;
+    const count = Math.max(3, Math.round(rawCount * this.graphicsProfile.debrisScale));
     const speed = spec.audio === 'explosion' ? 12.5 : 10.0;
     const powerBoost = 0.85 + power * 0.55;
     let spawned = 0;
@@ -3632,12 +3918,12 @@ export class BlackKnightEngine {
     } else if (b.kind === 'double_score') {
       this.doubleScoreTimer = DOUBLE_SCORE_DURATION;
       title = '2X ÇİFT SKOR!';
-      subtitle = '7 SN BOYUNCA TÜM PUANLAR 2 KAT!';
+      subtitle = '10 SN BOYUNCA TÜM PUANLAR 2 KAT!';
       burstHex = 0x38bdf8;
     } else if (b.kind === 'power_surge') {
       this.powerSurgeTimer = POWER_SURGE_DURATION;
       title = 'GEÇİCİ GÜÇ!';
-      subtitle = 'HIZLI ŞARJ + TEK VURUŞTA PARÇALAMA!';
+      subtitle = '10 SN HIZLI ŞARJ + TEK VURUŞTA PARÇALAMA!';
       burstHex = 0xfb7185;
     } else {
       const extraRes = this.scoreManager.addExtraPointsBonus(this.doubleScoreTimer > 0, b.id);
@@ -4816,7 +5102,7 @@ export class BlackKnightEngine {
     }
     this.cinematicBaseFogColor = null;
 
-    if (this.hemiLight) this.hemiLight.intensity = this.baseHemiIntensity;
+    if (this.hemiLight) this.hemiLight.intensity = this.getEffectiveHemiIntensity();
     if (this.keyLight) this.keyLight.intensity = this.baseKeyIntensity;
     if (this.rimLight) this.rimLight.intensity = this.baseRimIntensity;
     this.scene.environmentIntensity = 1;
@@ -4868,7 +5154,7 @@ export class BlackKnightEngine {
     this.victoryFadeAlpha = frame.screenFadeAlpha;
 
     const envLightFactor = Math.max(0.02, 1 - frame.envDim * 0.98);
-    this.hemiLight.intensity = this.baseHemiIntensity * envLightFactor;
+    this.hemiLight.intensity = this.getEffectiveHemiIntensity() * envLightFactor;
     this.keyLight.intensity = this.baseKeyIntensity * envLightFactor;
     this.rimLight.intensity = this.baseRimIntensity * envLightFactor;
     this.scene.environmentIntensity = envLightFactor;
@@ -5205,6 +5491,7 @@ export class BlackKnightEngine {
     (this.critWaveMesh.material as THREE.Material).dispose();
     this.comboWaveMesh.geometry.dispose();
     (this.comboWaveMesh.material as THREE.Material).dispose();
+    this.clearGroup(this.worldGroup);
     if (this.skyTexture) this.skyTexture.dispose();
     if (this.roadTexture) this.roadTexture.dispose();
     if (this.wallTexture) this.wallTexture.dispose();
@@ -5213,6 +5500,7 @@ export class BlackKnightEngine {
     if (this.mistTexture) this.mistTexture.dispose();
     if (this.shaftTexture) this.shaftTexture.dispose();
     if (this.envTex) this.envTex.dispose();
+    disposeDarkFantasyWorldCache();
     disposeBreakableCatalogCache();
     disposeSpecialNpcCache();
     disposeBossTextureCache();

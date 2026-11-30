@@ -3,6 +3,50 @@ import { LevelConfig, LevelTheme } from './types';
 
 const INK = '#0a0910';
 
+let worldTextureScale = 1.0;
+const propTextureCache = new Map<string, THREE.CanvasTexture>();
+const MAX_CACHED_PROP_TEXTURES = 28;
+
+export function setDarkFantasyTextureScale(scale: number): void {
+  const clamped = Math.max(0.45, Math.min(1.0, Number(scale) || 1.0));
+  if (Math.abs(clamped - worldTextureScale) > 0.01) {
+    worldTextureScale = clamped;
+    disposeDarkFantasyWorldCache();
+  }
+}
+
+export function disposeDarkFantasyWorldCache(): void {
+  for (const tex of propTextureCache.values()) {
+    tex.dispose();
+  }
+  propTextureCache.clear();
+}
+
+function getOrCreateCachedPropTex(
+  key: string,
+  w: number,
+  h: number,
+  draw: (ctx: CanvasRenderingContext2D, w: number, h: number) => void,
+  anisotropy = 4,
+): THREE.CanvasTexture {
+  const fullKey = `${key}@${worldTextureScale.toFixed(2)}`;
+  const existing = propTextureCache.get(fullKey);
+  if (existing) return existing;
+
+  if (propTextureCache.size >= MAX_CACHED_PROP_TEXTURES) {
+    const oldestKey = propTextureCache.keys().next().value;
+    if (oldestKey) {
+      propTextureCache.get(oldestKey)?.dispose();
+      propTextureCache.delete(oldestKey);
+    }
+  }
+
+  const tex = makeCanvasTex(w, h, draw, anisotropy);
+  tex.userData.shared = true;
+  propTextureCache.set(fullKey, tex);
+  return tex;
+}
+
 function makeCanvasTex(
   w: number,
   h: number,
@@ -12,9 +56,14 @@ function makeCanvasTex(
   repeatY = 1,
 ): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
+  const cw = Math.max(64, Math.round(w * worldTextureScale));
+  const ch = Math.max(64, Math.round(h * worldTextureScale));
+  canvas.width = cw;
+  canvas.height = ch;
   const ctx = canvas.getContext('2d')!;
+  if (cw !== w || ch !== h) {
+    ctx.scale(cw / w, ch / h);
+  }
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
   draw(ctx, w, h);
@@ -22,7 +71,9 @@ function makeCanvasTex(
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = Math.max(1, anisotropy);
-  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.minFilter =
+    worldTextureScale <= 0.55 ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = worldTextureScale > 0.55;
   tex.magFilter = THREE.LinearFilter;
   if (repeatX !== 1 || repeatY !== 1) {
     tex.wrapS = THREE.RepeatWrapping;
@@ -723,7 +774,8 @@ export function createHandPaintedTree(
   const pal = getDarkFantasyPalette(theme);
   const v = Math.abs(variant) % 3;
 
-  const tex = makeCanvasTex(
+  const tex = getOrCreateCachedPropTex(
+    `tree_${theme}_${v}`,
     512,
     640,
     (ctx, w, h) => {
@@ -926,7 +978,8 @@ export function createHandPaintedGothicBuilding(
   const pal = getDarkFantasyPalette(theme);
   const isTower = Math.abs(variant) % 3 === 2 || theme === 'castle';
 
-  const tex = makeCanvasTex(
+  const tex = getOrCreateCachedPropTex(
+    `bldg_${theme}_${isTower ? 'tower' : 'house'}`,
     512,
     512,
     (ctx, w, h) => {
@@ -1139,7 +1192,8 @@ export function createRoadsideLanternAndRocks(
   const pal = getDarkFantasyPalette(theme);
   const g = new THREE.Group();
 
-  const rockTex = makeCanvasTex(
+  const rockTex = getOrCreateCachedPropTex(
+    `rock_${theme}`,
     256,
     192,
     (ctx) => {
@@ -1211,7 +1265,8 @@ export function createRoadsideLanternAndRocks(
   }
 
   // Dövme demir gotik sokak feneri
-  const lanternTex = makeCanvasTex(
+  const lanternTex = getOrCreateCachedPropTex(
+    `lantern_${theme}`,
     192,
     384,
     (ctx) => {
@@ -1284,7 +1339,11 @@ export function createRoadsideLanternAndRocks(
   g.add(new THREE.Mesh(lGeo, lMat));
 
   // Fener çevresine yumuşak 2D atmosferik ışık halesi (AdditiveBlending)
-  const haloTex = makeCanvasTex(128, 128, (ctx) => {
+  const haloTex = getOrCreateCachedPropTex(
+    `halo_${theme}`,
+    128,
+    128,
+    (ctx) => {
     const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 62);
     grad.addColorStop(0, pal.lanternGlow);
     grad.addColorStop(0.35, 'rgba(255, 180, 72, 0.36)');

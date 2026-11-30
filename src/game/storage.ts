@@ -1,5 +1,6 @@
+import { sanitizeGraphicsQuality } from './graphicsSettings';
 import { createInitialUpgrades, MAX_CHARM_STOCK } from './shop';
-import { CharmId, PlayerUpgrades, SaveData, WeaponId } from './types';
+import { CharmId, GraphicsQualityMode, PlayerUpgrades, SaveData, WeaponId } from './types';
 import { TOTAL_LEVELS } from './worlds';
 
 const STORAGE_KEY = 'black_knight_get_medieval_save_v4';
@@ -73,6 +74,7 @@ function createDefaultSave(): SaveData {
     upgrades: createInitialUpgrades(),
     soundEnabled: true,
     tutorialCompleted: false,
+    graphicsQuality: 'auto',
   };
 }
 
@@ -93,10 +95,23 @@ export function loadSaveData(): SaveData {
       upgrades: sanitizeUpgrades(parsed.upgrades),
       soundEnabled: typeof parsed.soundEnabled === 'boolean' ? parsed.soundEnabled : true,
       tutorialCompleted: Boolean(parsed.tutorialCompleted),
+      graphicsQuality: sanitizeGraphicsQuality(parsed.graphicsQuality),
     };
   } catch {
     return createDefaultSave();
   }
+}
+
+export function updateSavedGraphicsQuality(
+  prev: SaveData,
+  graphicsQuality: GraphicsQualityMode,
+): SaveData {
+  const next: SaveData = {
+    ...prev,
+    graphicsQuality: sanitizeGraphicsQuality(graphicsQuality),
+  };
+  persistSaveData(next);
+  return next;
 }
 
 export function persistSaveData(data: SaveData): void {

@@ -282,7 +282,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
         {popups.map((p) => (
           <div
             key={p.id}
-            className="floating-popup absolute font-medieval tracking-wide hud-text-stroke whitespace-nowrap"
+            className="floating-popup absolute max-w-[92%] text-center leading-tight font-medieval tracking-wide hud-text-stroke"
             style={{
               left: `${p.screenX}%`,
               top: `${p.screenY}%`,
@@ -661,7 +661,7 @@ export const TutorialOverlay: React.FC<TutorialOverlayProps> = ({
       {/* AŞAMA 8: EĞİTİM TAMAMLANDI ZAFER EKRANI */}
       {/* ==================================================================== */}
       {stage === 8 && (
-        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#06070c]/82 backdrop-blur-[3px] p-4 pointer-events-auto df-animate-backdrop">
+        <div className="absolute inset-0 z-40 flex items-center justify-center bg-[#06070c]/88 p-4 pointer-events-auto df-animate-backdrop">
           <div className="df-panel df-animate-reveal relative w-full max-w-[390px] rounded-2xl overflow-hidden text-amber-50">
             <span className="pointer-events-none absolute top-2.5 left-2.5 w-3.5 h-3.5 border-t-2 border-l-2 border-amber-400/75" />
             <span className="pointer-events-none absolute top-2.5 right-2.5 w-3.5 h-3.5 border-t-2 border-r-2 border-amber-400/75" />

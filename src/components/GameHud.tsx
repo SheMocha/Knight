@@ -12,7 +12,14 @@ import {
   Zap,
 } from 'lucide-react';
 import { getComboScoreBonusPct } from '../game/scoreManager';
-import { BonusKind, CharmId, FloatingPopup, HudSnapshot, WeaponId } from '../game/types';
+import {
+  BonusKind,
+  CharmId,
+  FloatingPopup,
+  HudSnapshot,
+  ResolvedGraphicsTier,
+  WeaponId,
+} from '../game/types';
 import { TOTAL_LEVELS } from '../game/worlds';
 import { BossTopBar, BossTouchControls } from './BossControlsHud';
 import { ScreenFxOverlay } from './ScreenFxOverlay';
@@ -21,6 +28,7 @@ interface GameHudProps {
   hud: HudSnapshot;
   popups: FloatingPopup[];
   soundEnabled: boolean;
+  graphicsTier: ResolvedGraphicsTier;
   onPause: () => void;
   onToggleSound: () => void;
   onFinishEarly: () => void;
@@ -185,6 +193,7 @@ export const GameHud: React.FC<GameHudProps> = ({
   hud,
   popups,
   soundEnabled,
+  graphicsTier,
   onPause,
   onToggleSound,
   onFinishEarly,
@@ -215,7 +224,9 @@ export const GameHud: React.FC<GameHudProps> = ({
   return (
     <div className="absolute inset-0 z-20 pointer-events-none select-none overflow-hidden flex flex-col justify-between">
       {/* TAM EKRAN EĞLENCELİ EFEKTLER (Tavuk Tüyleri, Mantar Sersemliği, Havai Fişek, Buz, Arılar vb.) */}
-      {!isVictoryCinematic && <ScreenFxOverlay effects={hud.screenEffects} />}
+      {!isVictoryCinematic && (
+        <ScreenFxOverlay effects={hud.screenEffects} graphicsTier={graphicsTier} />
+      )}
 
       {/* ÜST DİKEY HUD BLOĞU */}
       <div
@@ -542,9 +553,9 @@ export const GameHud: React.FC<GameHudProps> = ({
 
       {/* BÖLÜM ÖZEL OLAY BİLDİRİMİ (Altın Yağmuru, Hızlı Dalga, TNT Zinciri vb.) */}
       {hud.activeEventBanner && !hud.activeBonusBanner && (
-        <div className="bonus-banner-pop absolute top-[23%] left-1/2 -translate-x-1/2 z-30 pointer-events-none">
-          <div className="px-4 py-1.5 rounded-xl bg-[#1b122b]/95 border-2 border-amber-300/90 shadow-[0_0_24px_rgba(250,204,21,0.45)] text-center">
-            <span className="font-crest text-sm font-black tracking-wider text-yellow-200 uppercase whitespace-nowrap">
+        <div className="absolute inset-x-0 top-[23%] z-30 flex justify-center px-3 pointer-events-none">
+          <div className="bonus-banner-pop max-w-[340px] px-4 py-1.5 rounded-xl bg-[#1b122b]/95 border-2 border-amber-300/90 shadow-[0_0_24px_rgba(250,204,21,0.45)] text-center">
+            <span className="font-crest text-sm font-black tracking-wider text-yellow-200 uppercase leading-snug">
               {hud.activeEventBanner}
             </span>
           </div>
@@ -555,10 +566,10 @@ export const GameHud: React.FC<GameHudProps> = ({
       {hud.activeBonusBanner && (
         <div
           key={hud.activeBonusBanner.id}
-          className="bonus-banner-pop absolute top-[26%] left-1/2 -translate-x-1/2 z-30 pointer-events-none w-[86%] max-w-[340px]"
+          className="absolute inset-x-0 top-[26%] z-30 flex justify-center px-4 pointer-events-none"
         >
           <div
-            className={`px-4 py-2.5 rounded-2xl border-2 bg-gradient-to-r ${
+            className={`bonus-banner-pop w-full max-w-[340px] px-4 py-2.5 rounded-2xl border-2 bg-gradient-to-r ${
               BONUS_STYLE_MAP[hud.activeBonusBanner.kind].bg
             } ${BONUS_STYLE_MAP[hud.activeBonusBanner.kind].border} ${
               BONUS_STYLE_MAP[hud.activeBonusBanner.kind].glow
@@ -578,7 +589,7 @@ export const GameHud: React.FC<GameHudProps> = ({
               >
                 {hud.activeBonusBanner.title}
               </div>
-              <div className="mt-0.5 text-[11px] font-black text-white/95 tracking-wide">
+              <div className="mt-0.5 text-[11px] font-black text-white/95 tracking-wide leading-snug">
                 {hud.activeBonusBanner.subtitle}
               </div>
             </div>
@@ -636,7 +647,7 @@ export const GameHud: React.FC<GameHudProps> = ({
       {popups.map((p) => (
         <div
           key={p.id}
-          className="floating-popup absolute font-medieval text-xl hud-text-stroke-sm whitespace-nowrap pointer-events-none"
+          className="floating-popup absolute max-w-[92%] text-center leading-tight font-medieval text-xl hud-text-stroke-sm pointer-events-none"
           style={{
             left: `${p.screenX}%`,
             top: `${p.screenY}%`,
